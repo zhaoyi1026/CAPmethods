@@ -298,10 +298,12 @@ def _cap_pcl_d1_opt(Y, X, W, H, ncluster, max_itr, tol, ninitial, seed):
             rk = _cap_pcl_d1(Y, X, W, G0[:, kk], H, ncluster, max_itr, tol, seed)
         except Exception:
             continue
+        if not rk["convergence"]:
+            continue          # as R: only converged fits are compared
         if rk["logLik"] > best_ll:
             best_ll = rk["logLik"]
             best = rk
-    return best
+    return best               # None when no initial value gave a converged fit
 
 
 def _cap_pcl_dk(Y, X, W, Gamma0, H, ncluster, max_itr, tol, ninitial, seed):
@@ -375,7 +377,7 @@ def cap_pcl(Y, X, W, ncluster=2, stop_crt="nD", nD=None, DfD_thred=2.0, H=None,
 
     re1 = _cap_pcl_d1_opt(Y, X, W, H, ncluster, max_itr, tol, ninitial, seed)
     if re1 is None:
-        raise RuntimeError("capPCL_D1_opt: no initial value of gamma gave an estimate.")
+        raise RuntimeError("capPCL_D1_opt: no initial value of gamma gave a converged estimate.")
     Gamma = [re1["gamma"]]
     res = [re1]
     if verbose:

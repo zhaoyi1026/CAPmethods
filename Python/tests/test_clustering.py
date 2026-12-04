@@ -65,3 +65,27 @@ def test_firth_logistic_runs():
     y = (W @ np.array([0.0, 1.5]) + rng.normal(size=50) > 0).astype(float)
     coef = cl._firth_logistic_weighted(W, y, np.ones(50))
     assert coef.shape[0] == 2 and np.all(np.isfinite(coef))
+
+
+def test_d1_opt_compares_converged_fits_only():
+    # as R's capPCL_D1_opt: a fit that did not converge is not used, even with a
+    # higher log-likelihood; no converged fit -> None
+    d = _simulate(n=40, Ti=60)
+    orig = cl._cap_pcl_d1
+    calls = []
+
+    def fake(Y, X, W, gamma0, H, ncluster, max_itr, tol, seed):
+        k = len(calls); calls.append(k)
+        return {"logLik": 100.0 - k, "convergence": k != 0, "id": k}
+
+    def never(Y, X, W, gamma0, H, ncluster, max_itr, tol, seed):
+        return {"logLik": 0.0, "convergence": False}
+
+    try:
+        cl._cap_pcl_d1 = fake
+        best = cl._cap_pcl_d1_opt(d["Y"], d["X"], d["W"], None, 2, 1000, 1e-4, 3, 100)
+        assert len(calls) == 3 and best["id"] == 1
+        cl._cap_pcl_d1 = never
+        assert cl._cap_pcl_d1_opt(d["Y"], d["X"], d["W"], None, 2, 1000, 1e-4, 3, 100) is None
+    finally:
+        cl._cap_pcl_d1 = orig

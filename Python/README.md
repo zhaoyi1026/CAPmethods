@@ -50,6 +50,13 @@ with R / recover the truth on the identifiable quantities.
   (see Verification); LCAP without shrinkage identical (β within 1e-15; 0.2.0:
   6e-5); LCAP with shrinkage selects R's initial value, γ cosine 0.978 with R's
   (0.2.0: another direction, cosine 0.53; see Verification).
+- **CAP-clustering compares converged fits only**, as R's `capPCL_D1_opt`.
+  The search over initial values of γ also compared fits that had not
+  converged, so one of them could win by a higher log-likelihood. On R's
+  example data (`nD = 1`) `cap_pcl` now finds R's component (γ cosine 0.993
+  with R's and 0.992 with the truth; the clusters agree with R's for 98% of
+  the subjects); before, it found neither true component. When no initial
+  value converges, `cap_pcl` raises R's error.
 
 ## What's new in 0.2.0
 
