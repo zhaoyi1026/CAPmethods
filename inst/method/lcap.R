@@ -27,21 +27,32 @@
 #   the previous initial value when this one's fit failed, and stopped when the
 #   first one failed) and stop with a clear error when no initial value gives an
 #   estimate.
+#
+# V8 (see LCAP_gamma-invar/README.md): the BCa bootstrap interval
+# (cap_beta_boot / cap.cov_beta_boot, boot.ci.type = "bca", of beta and
+# beta0.sigma2) is Efron's (1987), as boot::boot.ci(type = "bca"): BC.CI's bias
+# correction counts the draws below the full-data estimate (not their mean), and
+# its acceleration comes from the jackknife (the fit leaving out each subject in
+# turn) with 6 in the denominator.  Up to V7 the acceleration came from the
+# bootstrap draws with 1/6 in the denominator: its sign was reversed and its size
+# shrank with the number of draws (on skewed draws the limits could even cross).
+# Same estimator and kernel as V7; the kernel file is
+# cap_kernels_lcap_v8-R<..>-<arch>.
 #################################################
 
 
 #################################################
 # Load the compiled kernel (cap_kernels.cpp -> shared object), building it once
 # if necessary.  The kernel file is named after the R version and architecture
-# (cap_kernels_lcap_v7-R<major.minor>-<arch>.so, see build_kernels.R), so that
+# (cap_kernels_lcap_v8-R<major.minor>-<arch>.so, see build_kernels.R), so that
 # machines sharing this folder with different R versions each load their own build.
-# The folder: option "lcap.v7.dir" or variable LCAP_V7_DIR if set, else the folder
-# of this file when it is read with source(), else "LCAP_gamma-invar/V7", "V7" or ".".
+# The folder: option "lcap.v8.dir" or variable LCAP_V8_DIR if set, else the folder
+# of this file when it is read with source(), else "LCAP_gamma-invar/V8", "V8" or ".".
 
-# .lcap_v7_dll: name of the loaded V7 kernel; every .Call() names it (PACKAGE), so
-# that a V6 kernel loaded in the same session (same symbol names, but one that
-# aborts R on a failed iteration) is never used by mistake
-.lcap_v7_dll <- "CAPmethods"   # CAPmethods: the kernels are registered in the package DLL
+# .lcap_v8_dll: name of the loaded V8 kernel; every .Call() names it (PACKAGE), so
+# that a V6 or V7 kernel loaded in the same session (same symbol names; V6's aborts
+# R on a failed iteration) is never used by mistake
+.lcap_v8_dll <- "CAPmethods"   # CAPmethods: the kernels are registered in the package DLL
 
 # ---- helpers: flatten ragged longitudinal data for the kernels --------------
 # X (list of nV_i x q) -> stacked matrix; Tvec/vcount track the subject blocks.
@@ -55,7 +66,7 @@
 {
   unlist(lapply(S.iv, function(a) {
     cube <- if (length(dim(a)) == 3) a else array(a, c(nrow(a), ncol(a), 1))
-    as.numeric(.Call("lcap_score_cpp", cube, as.numeric(gamma),PACKAGE=.lcap_v7_dll))
+    as.numeric(.Call("lcap_score_cpp", cube, as.numeric(gamma),PACKAGE=.lcap_v8_dll))
   }), use.names = FALSE)
 }
 # stack a list of p x p x nV arrays into one p x p x M cube
@@ -113,7 +124,7 @@
   res <- .Call("lcap_recar_cpp", scoreflat, scoreflat, sum(gamma^2), fx$X, Tflat,
                fx$vcount, FALSE, as.integer(n), as.integer(q), init$beta0.vec,
                init$beta1.mat, init$beta, init$sigma2, init$Omega,
-               as.integer(max.itr), tol,PACKAGE=.lcap_v7_dll)
+               as.integer(max.itr), tol,PACKAGE=.lcap_v8_dll)
   beta1.mat.new <- matrix(res$beta1mat, n, q - 1); colnames(beta1.mat.new) <- colnames(X[[1]])[-1]
   Omega.new <- if (q - 1 == 1) as.matrix(res$OmegaDiag) else diag(as.numeric(res$OmegaDiag))
   colnames(Omega.new) = rownames(Omega.new) <- colnames(X[[1]])[-1]
@@ -155,7 +166,7 @@
   fx <- .lcap_flatX(X)
   res <- .Call("lcap_capd1_cpp", cube, H, fx$X, Tflat, fx$vcount, as.integer(n),
                as.integer(q), as.numeric(gamma0), init$beta0.vec, init$beta1.mat,
-               init$beta, init$sigma2, init$Omega, as.integer(max.itr), tol,PACKAGE=.lcap_v7_dll)
+               init$beta, init$sigma2, init$Omega, as.integer(max.itr), tol,PACKAGE=.lcap_v8_dll)
   g <- as.numeric(res$gamma); g <- g / sqrt(sum(g^2))
   if (g[which.max(abs(g))] < 0) g <- -g
   bo <- reest(g)
@@ -168,21 +179,39 @@
 #################################################
 
 ###########################################
-# Bias corrected confidence interval for bootstrap
-BC.CI <- function(theta,sims,conf.level=0.95) 
+# BCa (bias-corrected and accelerated) bootstrap confidence interval: Efron (1987),
+# as boot::boot.ci(type = "bca"), with quantile() for the limits (V8)
+# theta:      the bootstrap estimates; sims: their number
+# theta.hat:  the estimate from all subjects; the bias correction is
+#             z0 = qnorm(share of the draws below it).  NULL = mean(theta) (up to V7)
+# theta.jack: the jackknife estimates (the fit leaving out each subject in turn;
+#             NA = not converged, left out); the acceleration is
+#             a = sum(U^3) / (6 (sum(U^2))^(3/2)), U = (m-1) (mean(theta.jack) - theta.jack),
+#             m the number of jackknife estimates.  NULL = no acceleration (a = 0)
+# Up to V7 the acceleration came from the bootstrap draws,
+# U = (sims-1) (mean(theta) - theta), with 1/6 in place of 6.
+BC.CI <- function(theta,sims,conf.level=0.95,theta.hat=NULL,theta.jack=NULL)
 {
   low <- (1 - conf.level)/2
   high <- 1 - low
-  z.inv <- length(theta[theta < mean(theta)])/sims
-  z <- qnorm(z.inv)
-  U <- (sims - 1) * (mean(theta) - theta)
-  top <- sum(U^3)
-  under <- (1/6) * (sum(U^2))^{3/2}
-  a <- top/under
+  if (is.null(theta.hat)) theta.hat <- mean(theta)
+  z <- qnorm(sum(theta < theta.hat)/sims)
+  if (!is.finite(z))
+  {
+    warning("BC.CI: all bootstrap estimates are on one side of the estimate; no BCa interval")
+    return(c(NA, NA))
+  }
+  a <- 0
+  if (!is.null(theta.jack))
+  {
+    theta.jack <- theta.jack[!is.na(theta.jack)]
+    U <- (length(theta.jack) - 1) * (mean(theta.jack) - theta.jack)
+    if (length(theta.jack) > 1 && sum(U^2) > 0) a <- sum(U^3)/(6 * (sum(U^2))^{3/2})
+  }
   lower.inv <- pnorm(z + (z + qnorm(low))/(1 - a * (z + qnorm(low))))
-  lower2 <- lower <- quantile(theta, lower.inv)
   upper.inv <- pnorm(z + (z + qnorm(high))/(1 - a * (z + qnorm(high))))
-  upper2 <- upper <- quantile(theta, upper.inv)
+  lower <- quantile(theta, lower.inv)
+  upper <- quantile(theta, upper.inv)
   return(c(lower, upper))
 }
 ###########################################
@@ -206,7 +235,7 @@ norm.F.std<-function(A1,A2=NULL)
 cov.ls<-function(Y)
 {
   # Y: data  (linear (Ledoit-Wolf) shrinkage covariance; RcppArmadillo kernel)
-  matrix(.Call("lcap_covls_cpp", as.matrix(Y),PACKAGE=.lcap_v7_dll), nrow = ncol(Y))
+  matrix(.Call("lcap_covls_cpp", as.matrix(Y),PACKAGE=.lcap_v8_dll), nrow = ncol(Y))
 }
 #################################################
 
@@ -645,7 +674,7 @@ cap_beta<-function(Y,X,gamma,cov.shrinkage=TRUE,cov.beta.diag=TRUE,max.itr=1000,
 gamma.solve<-function(A,H)
 {
   # generalized smallest-eigenvalue eigenvector of A w.r.t. H (RcppArmadillo kernel)
-  as.numeric(.Call("lcap_gammasolve_cpp", as.matrix(A), as.matrix(H),PACKAGE=.lcap_v7_dll))
+  as.numeric(.Call("lcap_gammasolve_cpp", as.matrix(A), as.matrix(H),PACKAGE=.lcap_v8_dll))
 }
 
 # estimate both gamma and beta
@@ -1814,8 +1843,26 @@ cap.cov_beta_boot<-function(Y.cov,X,Y.n,gamma=NULL,cov.beta.diag=TRUE,boot=TRUE,
       }
       if(boot.ci.type[1]=="bca")
       {
-        beta.ci<-t(apply(beta.boot,1,BC.CI,sims=sims,conf.level=conf.level))
-        beta0.sigma2.ci<-BC.CI(beta0.sigma2.boot,sims=sims,conf.level=conf.level)
+        # V8: Efron's BCa: the bias correction from the estimate from all subjects,
+        # the acceleration from the jackknife (the fit leaving out each subject)
+        fit.all<-cap.cov_beta(Y.cov,X,nT,gamma,cov.beta.diag=cov.beta.diag,max.itr=max.itr,tol=tol,score.return=FALSE,trace=FALSE)
+        beta.jack<-matrix(NA,q,n)
+        beta0.sigma2.jack<-rep(NA,n)
+        for(i in 1:n)
+        {
+          re.tmp<-NULL
+          try(re.tmp<-cap.cov_beta(Y.cov[-i],X[-i],nT[-i,,drop=FALSE],gamma,cov.beta.diag=cov.beta.diag,max.itr=max.itr,tol=tol,score.return=FALSE,trace=FALSE))
+          if(is.null(re.tmp)==FALSE)
+          {
+            if(re.tmp$convergence==TRUE)
+            {
+              beta.jack[,i]<-re.tmp$beta
+              beta0.sigma2.jack[i]<-re.tmp$beta0.sigma2
+            }
+          }
+        }
+        beta.ci<-t(sapply(1:q,function(j) BC.CI(beta.boot[j,],sims=sims,conf.level=conf.level,theta.hat=fit.all$beta[j],theta.jack=beta.jack[j,])))
+        beta0.sigma2.ci<-BC.CI(beta0.sigma2.boot,sims=sims,conf.level=conf.level,theta.hat=fit.all$beta0.sigma2,theta.jack=beta0.sigma2.jack)
       }
       if(boot.ci.type[1]=="perc")
       {
@@ -1969,8 +2016,26 @@ cap_beta_boot<-function(Y,X,gamma=NULL,cov.shrinkage=TRUE,cov.beta.diag=TRUE,boo
       }
       if(boot.ci.type[1]=="bca")
       {
-        beta.ci<-t(apply(beta.boot,1,BC.CI,sims=sims,conf.level=conf.level))
-        beta0.sigma2.ci<-BC.CI(beta0.sigma2.boot,sims=sims,conf.level=conf.level)
+        # V8: Efron's BCa: the bias correction from the estimate from all subjects,
+        # the acceleration from the jackknife (the fit leaving out each subject)
+        fit.all<-cap_beta(Y,X,gamma,cov.shrinkage=cov.shrinkage,cov.beta.diag=cov.beta.diag,max.itr=max.itr,tol=tol,score.return=FALSE,trace=FALSE)
+        beta.jack<-matrix(NA,q,n)
+        beta0.sigma2.jack<-rep(NA,n)
+        for(i in 1:n)
+        {
+          re.tmp<-NULL
+          try(re.tmp<-cap_beta(Y[-i],X[-i],gamma,cov.shrinkage=cov.shrinkage,cov.beta.diag=cov.beta.diag,max.itr=max.itr,tol=tol,score.return=FALSE,trace=FALSE))
+          if(is.null(re.tmp)==FALSE)
+          {
+            if(re.tmp$convergence==TRUE)
+            {
+              beta.jack[,i]<-re.tmp$beta
+              beta0.sigma2.jack[i]<-re.tmp$beta0.sigma2
+            }
+          }
+        }
+        beta.ci<-t(sapply(1:q,function(j) BC.CI(beta.boot[j,],sims=sims,conf.level=conf.level,theta.hat=fit.all$beta[j],theta.jack=beta.jack[j,])))
+        beta0.sigma2.ci<-BC.CI(beta0.sigma2.boot,sims=sims,conf.level=conf.level,theta.hat=fit.all$beta0.sigma2,theta.jack=beta0.sigma2.jack)
       }
       if(boot.ci.type[1]=="perc")
       {

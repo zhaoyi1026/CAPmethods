@@ -9,6 +9,9 @@
 # that builds/dyn.loads the folder's kernel); here that block becomes
 # .<prefix>_vN_dll <- "CAPmethods", so every .Call resolves to the routines
 # registered in the package DLL.
+#
+# 0.2.1 (2026-12-04): HDCAP/V10 and LCAP_gamma-invar/V8 (Efron's BCa bootstrap
+# interval; same kernels as V9 / V7); the other sources as 0.2.0.
 
 ROOT <- "/Users/yz125/Dropbox/MyFolder/Biostat-IU/Projects/cap/code"
 PKG  <- file.path(ROOT, "CAP-Rpkg", "260605", "CAPmethods")
@@ -20,8 +23,8 @@ dir.create(file.path(PKG, "man"),         recursive = TRUE, showWarnings = FALSE
 
 ## ---- 1. kernels -> src/ (unique names) -------------------------------------
 kernels <- c(
-  "HDCAP/V9/cap_kernels.cpp"            = "src/hd_kernels.cpp",
-  "LCAP_gamma-invar/V7/cap_kernels.cpp"= "src/lcap_kernels.cpp",
+  "HDCAP/V10/cap_kernels.cpp"           = "src/hd_kernels.cpp",
+  "LCAP_gamma-invar/V8/cap_kernels.cpp"= "src/lcap_kernels.cpp",
   "LCAP_gamma-var/V5/mlcap_kernels.cpp"= "src/mlcap_kernels.cpp",
   "CAP-CoC/V4/coc_kernels.cpp"         = "src/coc_kernels.cpp",
   "CAP-mediation/V5/med_kernels.cpp"   = "src/med_kernels.cpp",
@@ -92,8 +95,8 @@ replace_dll_block <- function(lines) {
 }
 
 methods <- list(
-  list(src = "HDCAP/V9/CAP_HD.R",                       dst = "hdcap.R"),
-  list(src = "LCAP_gamma-invar/V7/Longitudinal_HDCAP.R",dst = "lcap.R"),
+  list(src = "HDCAP/V10/CAP_HD.R",                      dst = "hdcap.R"),
+  list(src = "LCAP_gamma-invar/V8/Longitudinal_HDCAP.R",dst = "lcap.R"),
   # MCAP: drop the sampler choice (Rfast::rvmf or the bundled file); the package
   # always sources the bundled rvmf_function.R into the mcap env (zzz.R)
   list(src = "LCAP_gamma-var/V5/LCAP_varGamma.R",       dst = "mcap.R",

@@ -34,21 +34,33 @@
 #     every beta fit (cap_beta: the final beta of a direction, the bootstrap)
 #     keeps the converged estimate with the lowest objective.
 # The kernel is the V8 kernel with (1); its file is cap_kernels_v9-R<..>-<arch>.
+#
+# V10 (see HDCAP/README.md): the BCa bootstrap interval (cap_beta_boot,
+# boot.ci.type = "bca") is Efron's (1987), as boot::boot.ci(type = "bca"):
+# BC.CI is defined here (the CAPmethods package reads this file only; up to V9 it
+# was in functions.R, so hdcap_boot(boot.ci.type = "bca") failed there), its bias
+# correction counts the draws below the full-data estimate (not their mean), and
+# its acceleration comes from the jackknife (the fit leaving out each subject in
+# turn) with 6 in the denominator.  Up to V9 the acceleration came from the
+# bootstrap draws with 1/6 in the denominator: its sign was reversed and its size
+# shrank with the number of draws (on skewed draws the limits could even cross).
+# Same estimator, starts and kernel as V9; the kernel file is
+# cap_kernels_v10-R<..>-<arch>.
 #################################################
 
 
 #################################################
 # Load the compiled kernel (cap_kernels.cpp -> shared object), building it once
 # if necessary.  The kernel file is named after the R version and architecture
-# (cap_kernels_v9-R<major.minor>-<arch>.so, see build_kernels.R), so that machines
+# (cap_kernels_v10-R<major.minor>-<arch>.so, see build_kernels.R), so that machines
 # sharing this folder with different R versions each load their own build.
-# The folder: option "hdcap.v9.dir" or variable HDCAP_V9_DIR if set, else the
-# folder of this file when it is read with source(), else "HDCAP/V9", "V9" or ".".
+# The folder: option "hdcap.v10.dir" or variable HDCAP_V10_DIR if set, else the
+# folder of this file when it is read with source(), else "HDCAP/V10", "V10" or ".".
 
-# .hdcap_v9_dll: name of the loaded V9 kernel; every .Call() names it (PACKAGE), so
-# that a V7 or V8 kernel loaded in the same session (same symbol names; V9's
-# hd_objfunc_cpp has one more argument) is never used by mistake
-.hdcap_v9_dll <- "CAPmethods"   # CAPmethods: the kernels are registered in the package DLL
+# .hdcap_v10_dll: name of the loaded V10 kernel; every .Call() names it (PACKAGE), so
+# that a V7, V8 or V9 kernel loaded in the same session (same symbol names; V9's and
+# V10's hd_objfunc_cpp has one more argument than V7's/V8's) is never used by mistake
+.hdcap_v10_dll <- "CAPmethods"   # CAPmethods: the kernels are registered in the package DLL
 
 # Precompute each subject's covariance Sigma_i (linear shrinkage or sample MLE),
 # stacked as a p x p x n array, plus per-subject sizes and the weighted mean H.
@@ -60,7 +72,7 @@
   for (i in 1:n) {
     yi <- Y[[i]]; Tvec[i] <- nrow(yi)
     if (cov.shrinkage) {
-      cube[, , i] <- .Call("hd_covls_cpp", yi, PACKAGE = .hdcap_v9_dll)
+      cube[, , i] <- .Call("hd_covls_cpp", yi, PACKAGE = .hdcap_v10_dll)
     } else {
       yc <- scale(yi, center = TRUE, scale = FALSE)
       cube[, , i] <- crossprod(yc) / Tvec[i]
@@ -109,7 +121,7 @@ cap_beta0_v5 <- function(q)
 .cap_obj <- function(score, gg, X, Tvec, beta, cov.shrinkage)
 {
   as.numeric(.Call("hd_objfunc_cpp", as.numeric(score), gg, X, Tvec, as.numeric(beta),
-                   cov.shrinkage, PACKAGE = .hdcap_v9_dll))
+                   cov.shrinkage, PACKAGE = .hdcap_v10_dll))
 }
 
 # beta given gamma, from every initial value of beta (columns of B0).  score:
@@ -122,7 +134,7 @@ cap_beta0_v5 <- function(q)
   best <- NULL
   for (j in seq_len(ncol(B0))) {
     r <- tryCatch(.Call("hd_capbeta_cpp", score, gg, X, Tvec, cov.shrinkage, as.numeric(B0[, j]),
-                        as.integer(max.itr), tol, PACKAGE = .hdcap_v9_dll),
+                        as.integer(max.itr), tol, PACKAGE = .hdcap_v10_dll),
                   error = function(e) NULL)
     if (is.null(r)) next
     b <- as.numeric(r$beta)
@@ -144,7 +156,7 @@ cap_beta0_v5 <- function(q)
 {
   gamma <- as.numeric(gamma)
   gu <- gamma / sqrt(as.numeric(t(gamma) %*% H %*% gamma))
-  sc <- as.numeric(.Call("hd_score_cpp", Sigma, gu, PACKAGE = .hdcap_v9_dll))
+  sc <- as.numeric(.Call("hd_score_cpp", Sigma, gu, PACKAGE = .hdcap_v10_dll))
   .cap_beta_fit(sc, sum(gu^2), X, Tvec, cov.shrinkage, B0, max.itr, tol)$obj
 }
 
@@ -216,7 +228,7 @@ obj.func<-function(Y,X,gamma,beta,cov.shrinkage=FALSE)
 # linear shrinkage of covariance matrix (RcppArmadillo kernel)
 cov.ls<-function(X)
 {
-  matrix(.Call("hd_covls_cpp", as.matrix(X), PACKAGE = .hdcap_v9_dll), nrow = ncol(X))
+  matrix(.Call("hd_covls_cpp", as.matrix(X), PACKAGE = .hdcap_v10_dll), nrow = ncol(X))
 }
 
 # given gamma, estimate beta
@@ -237,7 +249,7 @@ cap_beta<-function(Y,X,gamma,cov.shrinkage=TRUE,max.itr=1000,tol=1e-4,trace=FALS
   }
 
   S<-.cap_sigma(Y,cov.shrinkage)
-  score<-as.numeric(.Call("hd_score_cpp",S$cube,as.numeric(gamma),PACKAGE=.hdcap_v9_dll))   # raw gamma' Sigma_i gamma
+  score<-as.numeric(.Call("hd_score_cpp",S$cube,as.numeric(gamma),PACKAGE=.hdcap_v10_dll))   # raw gamma' Sigma_i gamma
   gg<-sum(gamma^2)
 
   # V9: from every initial value of beta, the converged estimate with the lowest objective
@@ -653,7 +665,7 @@ cap_D1_opt<-function(Y,X,method=c("CAP"),cov.shrinkage=FALSE,max.itr=1000,tol=1e
       {
         cc<-(kk-1)*m0+jj
         d1<-NULL
-        try(d1<-.Call("hd_capd1_cpp",Sigma,X,Tvec,H,as.numeric(gamma0.mat[,kk]),cov.shrinkage,as.numeric(B0[,jj]),as.integer(max.itr),tol,PACKAGE=.hdcap_v9_dll))
+        try(d1<-.Call("hd_capd1_cpp",Sigma,X,Tvec,H,as.numeric(gamma0.mat[,kk]),cov.shrinkage,as.numeric(B0[,jj]),as.integer(max.itr),tol,PACKAGE=.hdcap_v10_dll))
         if(is.null(d1)==FALSE&&all(is.finite(d1$gamma)))
         {
           gnew<-as.numeric(d1$gamma)
@@ -1067,12 +1079,52 @@ capReg<-function(Y,X,stop.crt=c("nD","DfD"),nD=NULL,DfD.thred=5,method=c("CAP"),
 #################################################
 
 ###########################################
+# BCa (bias-corrected and accelerated) bootstrap confidence interval: Efron (1987),
+# as boot::boot.ci(type = "bca"), with quantile() for the limits (V10)
+# theta:      the bootstrap estimates; sims: their number
+# theta.hat:  the estimate from all subjects; the bias correction is
+#             z0 = qnorm(share of the draws below it).  NULL = mean(theta) (up to V9)
+# theta.jack: the jackknife estimates (the fit leaving out each subject in turn;
+#             NA = not converged, left out); the acceleration is
+#             a = sum(U^3) / (6 (sum(U^2))^(3/2)), U = (m-1) (mean(theta.jack) - theta.jack),
+#             m the number of jackknife estimates.  NULL = no acceleration (a = 0)
+# Up to V9 (functions.R) the acceleration came from the bootstrap draws,
+# U = (sims-1) (mean(theta) - theta), with 1/6 in place of 6.
+BC.CI <- function(theta,sims,conf.level=0.95,theta.hat=NULL,theta.jack=NULL)
+{
+  low <- (1 - conf.level)/2
+  high <- 1 - low
+  if (is.null(theta.hat)) theta.hat <- mean(theta)
+  z <- qnorm(sum(theta < theta.hat)/sims)
+  if (!is.finite(z))
+  {
+    warning("BC.CI: all bootstrap estimates are on one side of the estimate; no BCa interval")
+    return(c(NA, NA))
+  }
+  a <- 0
+  if (!is.null(theta.jack))
+  {
+    theta.jack <- theta.jack[!is.na(theta.jack)]
+    U <- (length(theta.jack) - 1) * (mean(theta.jack) - theta.jack)
+    if (length(theta.jack) > 1 && sum(U^2) > 0) a <- sum(U^3)/(6 * (sum(U^2))^{3/2})
+  }
+  lower.inv <- pnorm(z + (z + qnorm(low))/(1 - a * (z + qnorm(low))))
+  upper.inv <- pnorm(z + (z + qnorm(high))/(1 - a * (z + qnorm(high))))
+  lower <- quantile(theta, lower.inv)
+  upper <- quantile(theta, upper.inv)
+  return(c(lower, upper))
+}
+###########################################
+
+###########################################
 # Inference of beta
 # based on bootstrap
 cap_beta_boot<-function(Y,X,gamma=NULL,cov.shrinkage=TRUE,beta=NULL,boot=TRUE,sims=1000,boot.ci.type=c("perc","bca"),conf.level=0.95,max.itr=1000,tol=1e-4,verbose=TRUE,beta0=NULL)
 {
   # beta0: initial value(s) of beta of every bootstrap fit (cap_beta), as capReg; NULL = two, 0 and
   #        the V5-V8 start (V9); each fit keeps the converged estimate with the lowest objective
+  # beta:  the estimate from all subjects at gamma, for the BCa interval (V10); NULL = cap_beta
+  #        fitted to all subjects (only when boot.ci.type = "bca")
   n<-length(Y)
   p<-ncol(Y[[1]])
   Tvec<-rep(NA,n)
@@ -1160,13 +1212,32 @@ cap_beta_boot<-function(Y,X,gamma=NULL,cov.shrinkage=TRUE,beta=NULL,boot=TRUE,si
       }
       if(boot.ci.type[1]=="bca")
       {
-        beta.ci<-t(apply(beta.boot,1,BC.CI,sims=sims,conf.level=conf.level))
+        # V10: Efron's BCa: the bias correction from the estimate from all subjects,
+        # the acceleration from the jackknife (the fit leaving out each subject)
+        if(is.null(beta))
+        {
+          beta<-cap_beta(Y,X,gamma=gamma,cov.shrinkage=cov.shrinkage,max.itr=max.itr,tol=tol,trace=FALSE,score.return=FALSE,beta0=B0)$beta
+        }
+        beta.jack<-matrix(NA,q,n)
+        for(i in 1:n)
+        {
+          re.tmp<-NULL
+          try(re.tmp<-cap_beta(Y[-i],matrix(X[-i,],ncol=q),gamma=gamma,cov.shrinkage=cov.shrinkage,max.itr=max.itr,tol=tol,trace=FALSE,score.return=FALSE,beta0=B0))
+          if(is.null(re.tmp)==FALSE)
+          {
+            if(re.tmp$convergence==TRUE)
+            {
+              beta.jack[,i]<-re.tmp$beta
+            }
+          }
+        }
+        beta.ci<-t(sapply(1:q,function(j) BC.CI(beta.boot[j,],sims=sims,conf.level=conf.level,theta.hat=beta[j],theta.jack=beta.jack[j,])))
       }
       if(boot.ci.type[1]=="perc")
       {
         beta.ci<-t(apply(beta.boot,1,quantile,probs=c((1-conf.level)/2,1-(1-conf.level)/2),na.rm=TRUE))
       }
-      
+
       re<-data.frame(Estiamte=beta.est,SE=beta.se,statistic=beta.stat,pvalue=pv,LB=beta.ci[,1],UB=beta.ci[,2])
       rownames(re)<-colnames(X)
       

@@ -1,3 +1,25 @@
+# CAPmethods 0.2.1 (2026-12-04)
+
+The BCa bootstrap interval (`boot.ci.type = "bca"`) of `hdcap_boot()` (HDCAP
+V10) and `lcap_boot()` (LCAP V8) is Efron's (1987), the one of
+`boot::boot.ci(type = "bca")`.
+
+* `hdcap_boot(boot.ci.type = "bca")` works; it stopped with "object 'BC.CI' not
+  found".
+* The acceleration comes from the jackknife (the fit leaving out each subject
+  in turn, at the same direction: `n` extra fits, only for `"bca"`), with
+  `a = sum(U^3) / (6 * sum(U^2)^(3/2))`. Before, it came from the bootstrap draws
+  with `1/6` in place of `6`: its sign was reversed and its size shrank with
+  the number of draws, so the interval could move the wrong way, and with few,
+  strongly skewed draws its limits could cross.
+* The bias correction counts the draws below the estimate from all subjects
+  (for `hdcap_boot()` the new use of its argument `beta`; `NULL` fits it), not
+  below the mean of the draws.
+* Unchanged: the estimates, standard errors, bootstrap draws, the percentile
+  (default) and `boot.se` intervals, and the switch to the percentile interval
+  when a draw is missing (as before, this often happens for `lcap_boot()` at
+  the default `tol`).
+
 # CAPmethods 0.2.0 (2026-11-23)
 
 The method code is updated to the latest version of each method:
