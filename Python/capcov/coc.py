@@ -33,7 +33,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import as_matrix_list, cov_ls, scores, accum, gamma_solve, diag_level, r_rnorm
+from ._core import (as_matrix_list, cov_ls, scores, accum, gamma_solve, diag_level, r_rnorm,
+                    r_sample)
 
 __all__ = ["coc_reg", "coc_coef", "coc_coef_asmp", "coc_coef_boot", "coc_beta0_v3"]
 
@@ -776,9 +777,8 @@ def coc_coef_boot(Y, X, W, gamma, theta, cov_shrinkage_y=True, cov_shrinkage_x=T
                   tol=1e-4, seed=100, beta0=None):
     """Bootstrap inference for (alpha, beta) (== R ``COCReg.coef.boot``).
 
-    Note: R seeds each resample with ``set.seed(100+b)``; this uses a numpy
-    ``RandomState`` so the specific resamples differ, but the inference is
-    statistically equivalent.
+    The resamples are R's: draw ``b`` (1, ..., ``sims``) is
+    ``set.seed(seed + b); sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).
     """
     from scipy.stats import norm
     Y = as_matrix_list(Y)
@@ -793,8 +793,7 @@ def coc_coef_boot(Y, X, W, gamma, theta, cov_shrinkage_y=True, cov_shrinkage_x=T
     alpha_boot = np.full(sims, np.nan)
     beta_boot = np.full((r, sims), np.nan)
     for b in range(sims):
-        rng = np.random.RandomState(seed + b)
-        idx = rng.randint(0, n, size=n)
+        idx = r_sample(n, n, seed + b + 1, replace=True)   # R: set.seed(100+b); sample(1:n, n, TRUE), b = 1..sims
         Yt = [Y[i] for i in idx]
         Xt = [X[i] for i in idx]
         Wt = W[idx, :]

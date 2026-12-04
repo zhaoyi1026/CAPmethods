@@ -74,6 +74,17 @@ with R / recover the truth on the identifiable quantities.
   0.06). Now identical to R: one direction from a given initial value, γ and
   β within 1e-15; `cap_reg` on the package example with shrinkage, `nD = 2`,
   γ within 6e-13 and β within 3e-14 of R's.
+- **The bootstrap resamples are R's.** `cap_beta_boot` (HDCAP / CAP and LCAP),
+  `coc_coef_boot` and `cap_pcl_coef_boot` resample the subjects as R: draw `b`
+  (1, ..., `sims`) is `set.seed(seed + b); sample(1:n, n, replace = TRUE)`,
+  `seed` 100 by default as in R (0.2.0: numpy). On the package examples the
+  draws equal R's (within 1e-14), and the CoC inference (estimate, SE, p-value,
+  CI) is identical to R's. The summaries of the draws still differ from R's
+  elsewhere: HDCAP's CI is estimate ± z·SE (R: percentile by default); LCAP's
+  estimate is the full-data fit (R: the mean of the draws), and R keeps only
+  the draws that converged; when a draw is missing, R also removes outlying
+  draws by Cook's distance (HDCAP, LCAP); CAP-clustering refits every draw by
+  EM, where R refits at the given cluster labels (`capPCL_coef_class`).
 
 ## What's new in 0.2.0
 

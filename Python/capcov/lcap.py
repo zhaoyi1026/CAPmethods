@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import cov_ls, gamma_solve, r_unit_columns, r_choose_columns
+from ._core import cov_ls, gamma_solve, r_unit_columns, r_choose_columns, r_sample
 
 __all__ = ["cap_beta", "cap_reg", "cap_beta_boot", "diag_level"]
 
@@ -627,8 +627,8 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000,
                   max_itr=1000, tol=1e-4, verbose=False):
     """Bootstrap inference for the fixed effects ``beta`` (== R ``cap_beta_boot``).
 
-    Note: subjects are resampled with numpy's RNG (R uses ``set.seed`` per draw),
-    so the specific resamples differ but the inference is statistically equivalent.
+    The resamples are R's: draw ``b`` (1, ..., ``sims``) is
+    ``set.seed(boot_seed + b); sample(1:n, n, replace = TRUE)``.
     """
     from scipy.stats import norm
     n = len(Y)
@@ -637,8 +637,7 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000,
     q = base["beta"].shape[0]
     boot = np.full((q, sims), np.nan)
     for b in range(sims):
-        rng = np.random.RandomState(boot_seed + b)
-        idx = rng.randint(0, n, size=n)
+        idx = r_sample(n, n, boot_seed + b + 1, replace=True)   # R: set.seed(boot.seed+b); sample(1:n, n, TRUE)
         Yt = [Y[i] for i in idx]
         Xt = [X[i] for i in idx]
         try:

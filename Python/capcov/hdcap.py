@@ -28,7 +28,8 @@ from __future__ import annotations
 import numpy as np
 
 from ._core import (as_matrix_list, sigma_cube, scores, accum, gamma_solve,
-                    diag_level, r_rnorm, r_unit_columns, r_choose_columns)
+                    diag_level, r_rnorm, r_unit_columns, r_choose_columns,
+                    r_sample)
 
 __all__ = ["cap_reg", "cap_beta", "cap_beta_boot", "obj_func", "cap_beta0_v5"]
 
@@ -413,6 +414,8 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
                   seed=100, max_itr=1000, tol=1e-4, beta0=None):
     """Subject-level bootstrap inference for ``beta`` at a fixed ``gamma``.
 
+    The resamples are R's: draw ``b`` (1, ..., ``sims``) is
+    ``set.seed(seed + b); sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).
     ``beta0``: initial value(s) of beta of every bootstrap fit (default: the two
     of :func:`cap_reg`); each fit keeps the converged estimate with the lowest
     objective.
@@ -423,8 +426,7 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
     B0 = _beta0_mat(q, beta0)
     boot = np.full((sims, q), np.nan)
     for b in range(sims):
-        rng = np.random.RandomState(seed + b)
-        idx = rng.randint(0, n, size=n)
+        idx = r_sample(n, n, seed + b + 1, replace=True)   # R: set.seed(100+b); sample(1:n, n, TRUE), b = 1..sims
         Yb = [Y[i] for i in idx]
         Xb = X[idx, :]
         try:

@@ -1,4 +1,4 @@
-"""The default random initial values are R's.
+"""The default random initial values and the bootstrap resamples are R's.
 
 R draws them with ``set.seed(seed)``: ``matrix(rnorm(ncol * p), nrow = p)`` with
 unit-length columns, then ``set.seed(seed); sort(sample(1:ncol, ninitial))``
@@ -74,3 +74,18 @@ def test_cap_reg_default_is_rs_starts_and_leaves_numpy_rng_alone():
     g = capcov.cap_reg(Y, X, nD=1, gamma0_mat=G0)
     assert np.allclose(f["gamma"], g["gamma"], atol=1e-12)
     assert np.allclose(f["beta"], g["beta"], atol=1e-12)
+
+
+# R: set.seed(101); sample.int(40, 40, replace = TRUE) - 1   (bootstrap draw b = 1, n = 40)
+R_BOOT1_N40 = [8, 30, 16, 30, 34, 2, 31, 8, 31, 34, 34, 33, 30, 30, 13, 11, 32, 30, 5, 25,
+               25, 20, 19, 13, 7, 7, 19, 5, 23, 38, 9, 9, 24, 25, 8, 31, 36, 16, 30, 34]
+
+
+def test_bootstrap_resamples_are_rs():
+    # draw b (1, ..., sims) resamples set.seed(100 + b); sample(1:n, n, replace = TRUE)
+    assert np.array_equal(_core.r_sample(40, 40, 101, replace=True), R_BOOT1_N40)
+    Y, X, g, _ = _sim_cap(n=40, p=5, Ti=60)
+    bt = hdcap.cap_beta_boot(Y, X, g, cov_shrinkage=False, sims=2)
+    idx = np.array(R_BOOT1_N40)
+    first = hdcap.cap_beta([Y[i] for i in idx], X[idx], g, cov_shrinkage=False)
+    assert np.allclose(bt["boot"][0], first["beta"], atol=1e-12)

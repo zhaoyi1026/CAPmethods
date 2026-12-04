@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import gamma_solve, r_rnorm, r_choose_columns
+from ._core import gamma_solve, r_rnorm, r_choose_columns, r_sample
 
 __all__ = ["cap_pcl", "cap_pcl_coef", "cap_pcl_coef_boot", "diag_level"]
 
@@ -439,8 +439,11 @@ def cap_pcl_coef_boot(Y, X, W, gamma, ncluster=2, sims=1000, boot_ci_type="se",
                       verbose=False):
     """Bootstrap inference for the per-cluster ``beta`` (== R ``capPCL_coef_boot``).
 
-    Subjects are resampled with numpy's RNG; clusters are aligned to the full-sample
-    fit each draw (by membership overlap) to mitigate label switching.
+    The resamples are R's: draw ``b`` (1, ..., ``sims``) is ``set.seed(seed + b);
+    sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).  Unlike R, which refits each
+    resample at the given cluster labels (``capPCL_coef_class``), every draw reruns
+    the EM; clusters are aligned to the full-sample fit each draw (by membership
+    overlap) to mitigate label switching.
     """
     from scipy.stats import norm
     X = np.asarray(X, dtype=float)
@@ -450,8 +453,7 @@ def cap_pcl_coef_boot(Y, X, W, gamma, ncluster=2, sims=1000, boot_ci_type="se",
     q1, K = base["beta"].shape
     boot = np.full((q1, K, sims), np.nan)
     for b in range(sims):
-        rng = np.random.RandomState(seed + b)
-        idx = rng.randint(0, n, size=n)
+        idx = r_sample(n, n, seed + b + 1, replace=True)   # R: set.seed(100+b); sample(1:n, n, TRUE), b = 1..sims
         Yt = [Y[i] for i in idx]
         try:
             rt = cap_pcl_coef(Yt, X[idx], W[idx], gamma, ncluster=ncluster,
