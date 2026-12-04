@@ -89,3 +89,24 @@ def test_d1_opt_compares_converged_fits_only():
         assert cl._cap_pcl_d1_opt(d["Y"], d["X"], d["W"], None, 2, 1000, 1e-4, 3, 100) is None
     finally:
         cl._cap_pcl_d1 = orig
+
+
+def test_each_direction_uses_h_of_its_data():
+    # as R's capPCL (no H): the second direction's H is the average covariance of
+    # the deflated data, not of the original data
+    d = _simulate(n=40, Ti=60)
+    orig = cl._cap_pcl_d1
+    seen = []
+
+    def spy(Y, X, W, gamma0, H, *args):
+        S, T = cl._smat(Y)
+        seen.append(np.allclose(H, cl._accum(S, T) / T.sum()))
+        return orig(Y, X, W, gamma0, H, *args)
+
+    try:
+        cl._cap_pcl_d1 = spy
+        fit = cl.cap_pcl(d["Y"], d["X"], d["W"], nD=2, ninitial=2)
+    finally:
+        cl._cap_pcl_d1 = orig
+    assert fit["gamma"].shape[1] == 2
+    assert len(seen) == 4 and all(seen)

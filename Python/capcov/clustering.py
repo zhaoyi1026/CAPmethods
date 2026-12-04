@@ -365,15 +365,15 @@ def cap_pcl(Y, X, W, ncluster=2, stop_crt="nD", nD=None, DfD_thred=2.0, H=None,
     (default ``min(p, 10)``) eigenvectors of the average covariance chosen by
     ``set.seed(seed); sample()``; for the EM, first R's ``set.seed(100)`` draws, then
     random restarts that R does not have (see :func:`cap_pcl_coef`).
+
+    ``H``: ``None`` (default) as R — each direction uses the average covariance of
+    its data (for the second and later directions, the deflated data); a given
+    matrix is used for every direction.
     """
     X = np.asarray(X, dtype=float)
     W = np.asarray(W, dtype=float)
-    p = np.asarray(Y[0]).shape[1]
     if stop_crt == "nD" and nD is None:
         stop_crt = "DfD"
-    S, Tvec = _smat(Y)
-    if H is None:
-        H = _accum(S, Tvec) / Tvec.sum()
 
     re1 = _cap_pcl_d1_opt(Y, X, W, H, ncluster, max_itr, tol, ninitial, seed)
     if re1 is None:

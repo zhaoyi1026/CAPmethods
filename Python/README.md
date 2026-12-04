@@ -57,6 +57,15 @@ with R / recover the truth on the identifiable quantities.
   with R's and 0.992 with the truth; the clusters agree with R's for 98% of
   the subjects); before, it found neither true component. When no initial
   value converges, `cap_pcl` raises R's error.
+- **CAP-clustering: `H` of each direction as R.** With `H = None` (the
+  default) each direction uses the average covariance of its own data — for
+  the second and later directions the deflated data, as R's `capPCL`. Before,
+  `cap_pcl` used the original data's `H` for every direction, and on R's
+  example data (`nD = 2`) its second direction found the first component
+  again (γ cosine 0.997 with it); now the second direction is the second true
+  component (cosine 0.939). R's second direction there is neither true
+  component (cosine 0.014), so Python and R differ in that direction. A given
+  `H` is still used for every direction.
 
 ## What's new in 0.2.0
 
