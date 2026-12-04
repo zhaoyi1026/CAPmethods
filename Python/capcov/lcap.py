@@ -343,12 +343,10 @@ def _cap_d1_shrink(Y, X, gamma0, max_itr, tol):
     p = Y[0][0].shape[1]
     q = np.asarray(X[0]).shape[1]
     gamma = np.asarray(gamma0, dtype=float).ravel()
-    gg = float(gamma @ gamma)
 
     S_ls, nT = _visit_covs(Y, shrinkage=True)
     S_raw, _ = _visit_covs(Y, shrinkage=False)
     Xf, Tvec, vcount = _flatten(X, nT)
-    scoreRaw = np.concatenate(_scores_list(S_raw, gamma))
     start = np.concatenate([[0], np.cumsum(vcount)[:-1]])
     M = int(vcount.sum())
     raw_cube = np.empty((p, p, M)); k = 0
@@ -361,10 +359,19 @@ def _cap_d1_shrink(Y, X, gamma0, max_itr, tol):
     b0v, b1m, beta, sig2, Om = _init_re(sc_ls, X, q)
     score = np.concatenate(sc_ls)
 
+    # As R's cap_D1: in iteration 1 the scores use the per-visit cov_ls; afterwards
+    # the constant-shrinkage covariances rho1*I + rho2*S of the previous iteration,
+    # and the shrinkage weights are recomputed with the CURRENT gamma (R:
+    # cov.ls.const(Y, X, gamma0, ...) inside the loop).
+    rho = None
     s = 0
     diff = 100.0
     while s <= max_itr and diff > tol:
         s += 1
+        gg = float(gamma @ gamma)
+        scoreRaw = np.concatenate(_scores_list(S_raw, gamma))
+        if rho is not None:
+            score = rho[0] * gg + rho[1] * scoreRaw
         dcov = np.concatenate([[sig2], Om])
         gdiag = _ginv_diag(dcov)
         bmat = np.empty((n, q))
@@ -388,8 +395,8 @@ def _cap_d1_shrink(Y, X, gamma0, max_itr, tol):
         b0v_upd = bmat[:, 0].copy(); b1m_upd = bmat[:, 1:].copy()
         rho1, rho2 = _covlsconst_rho(scoreRaw, gg, Xf, Tvec, vcount,
                                      b0v_upd, b1m_upd, n, q)[:2]
+        rho = (rho1, rho2)
         ls_cube = rho1 * eyeM + rho2 * raw_cube
-        score = rho1 * gg + rho2 * scoreRaw
         H = (ls_cube * (Tvec / Tvec.sum())).sum(axis=2)
         Amat = np.zeros((p, p))
         for i in range(n):

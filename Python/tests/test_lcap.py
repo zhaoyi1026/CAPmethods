@@ -80,3 +80,19 @@ def test_cap_beta_boot_inference():
     bi = lcap.cap_beta_boot(d["Y"], d["X"], d["gamma"], cov_shrinkage=False, sims=30)
     assert bi["estimate"].shape[0] == 3
     assert np.all(np.isfinite(bi["se"]))
+
+
+def test_cap_d1_shrinkage_path_is_rs():
+    # R 4.6.1, CAPmethods 0.2.0 (LCAP): cap_D1(Y, X, cov.shrinkage = TRUE, gamma0 = g0)
+    # on these data, g0 = set.seed(7); rnorm(6) scaled to length one.  The shrinkage
+    # weights are recomputed with the current gamma in every iteration, as R.
+    from capcov import _core
+    d = _simulate()
+    g0 = _core.r_unit_columns(6, 1, 7)[:, 0]
+    r_gamma = np.array([-0.42416716787300496, 0.70000803392916577, 0.40713809029194087,
+                        -0.25992759334170773, -0.25457990707316325, -0.17870718704309763])
+    r_beta = np.array([-0.0014443676365113402, -0.47650614445533723, 0.64153054541496779])
+    r = lcap._cap_d1(d["Y"], d["X"], g0, True, 1000, 1e-4)
+    assert r["convergence"]
+    assert np.max(np.abs(r["gamma"] - r_gamma)) < 1e-10
+    assert np.max(np.abs(r["beta"] - r_beta)) < 1e-10

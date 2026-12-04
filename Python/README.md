@@ -48,8 +48,8 @@ with R / recover the truth on the identifiable quantities.
   HDCAP with shrinkage, two directions, identical to R (β within 2e-13; 0.2.0:
   3e-5); CAP without shrinkage, direction 1 identical and direction 2 as before
   (see Verification); LCAP without shrinkage identical (β within 1e-15; 0.2.0:
-  6e-5); LCAP with shrinkage selects R's initial value, γ cosine 0.978 with R's
-  (0.2.0: another direction, cosine 0.53; see Verification).
+  6e-5); LCAP with shrinkage identical too, with the fix of its shrinkage path
+  below (0.2.0: another direction, cosine 0.53).
 - **CAP-clustering compares converged fits only**, as R's `capPCL_D1_opt`.
   The search over initial values of γ also compared fits that had not
   converged, so one of them could win by a higher log-likelihood. On R's
@@ -66,6 +66,14 @@ with R / recover the truth on the identifiable quantities.
   component (cosine 0.939). R's second direction there is neither true
   component (cosine 0.014), so Python and R differ in that direction. A given
   `H` is still used for every direction.
+- **LCAP: the shrinkage path as R.** In the direction search with shrinkage
+  (`cov_shrinkage=True`), R's `cap_D1` recomputes the shrinkage weights ρ₁, ρ₂
+  (`cov.ls.const`) and the scores with the current γ in every iteration; capcov
+  kept those of the initial γ, so from the same initial value it reached
+  another direction (cosine 0.93–0.997 with R's on the package example, once
+  0.06). Now identical to R: one direction from a given initial value, γ and
+  β within 1e-15; `cap_reg` on the package example with shrinkage, `nD = 2`,
+  γ within 6e-13 and β within 3e-14 of R's.
 
 ## What's new in 0.2.0
 
@@ -285,15 +293,14 @@ LCAP validated against R `capReg` on identical simulated data:
 - **`cap_beta`** (random-effects fit at a fixed gamma), both no-shrinkage and
   shrinkage: β, σ², Ω all **bit-identical** (max|Δ| ≈ 1e-16).
 - **`cap_D1`** (one direction at a fixed γ₀), no shrinkage: γ cosine = 1.000,
-  β bit-identical; shrinkage: γ cosine ≈ 0.9996 (the shrinkage direction path
-  recomputes the constant-shrinkage covariance each iteration, a slightly
-  different path that converges to the same direction).
+  β bit-identical; shrinkage: identical after 0.2.0 (γ, β within 1e-15; up
+  to 0.2.0 the shrinkage weights of the initial γ were kept, γ cosine
+  0.93–0.9996 with R's).
 - **`capReg`** (`nD=1`): recovered γ cosine = 0.99998 vs R's direction 1.
   (0.1.0 and 0.2.0 drew the initial values with numpy. After 0.2.0 they are R's:
-  on the package example, `nD = 1`, without shrinkage the fit is identical to
-  R's (β within 1e-15); with shrinkage the same initial value is selected and γ
-  has cosine 0.978 with R's — from the same initial value the shrinkage path
-  reaches a direction with cosine 0.93–0.997 with R's on these data.)
+  on the package example with the default arguments the fit is identical to
+  R's: `nD = 1` without shrinkage β within 1e-15, with shrinkage 2e-14;
+  `nD = 2` with shrinkage γ within 6e-13, β within 3e-14.)
 
 CAP-clustering validated against R `capPCL`:
 
