@@ -9,6 +9,8 @@ The computational kernels are implemented in C++ via
 This repository hosts the **R package** (below), plus a companion
 [**Shiny app**](#shiny-app) and a [**Python package**](#python-package).
 
+![Map of the CAPmethods family: cross-sectional covariance regression (classical CAP and HDCAP via hdcap(), CAP-HDcov via hcap()), longitudinal and multilevel regression (LCAP via lcap(), MCAP via mcap()), covariance predictors and mediators (CAP-CoC via coc(), CAP-mediation via capmediation()), and covariance clustering (CAP-clustering via cappcl())](man/figures/cap-methods-map.png)
+
 ## Methods
 
 | Function | Method | Notes |
