@@ -1,7 +1,7 @@
 # =============================================================================
 # MCAP -- Multilevel Covariate Assisted Principal regression (gamma-varying)
 # -----------------------------------------------------------------------------
-# Method code from the CAPmethods package (>= 0.2.0: MCAP V5); registers it with
+# Method code from the CAPmethods package (>= 0.2.1: MCAP V5); registers it with
 # the website. MCAP is the multilevel sibling of LCAP: data are
 # nested in CLUSTERS, each cluster has its own projection gamma_i drawn from a
 # von Mises-Fisher distribution around a population direction gamma (concentration

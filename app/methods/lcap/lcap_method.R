@@ -1,7 +1,7 @@
 # =============================================================================
 # LCAP -- Longitudinal Covariate Assisted Principal regression (gamma-invariant)
 # -----------------------------------------------------------------------------
-# Method code from the CAPmethods package (>= 0.2.0: LCAP V7); registers it with
+# Method code from the CAPmethods package (>= 0.2.1: LCAP V8); registers it with
 # the website. Unlike CAP/HDCAP (cross-sectional), LCAP is LONGITUDINAL: each subject
 # is observed over several VISITS, and the model uses a time-invariant projection
 # gamma with subject-level RANDOM EFFECTS (random intercept + random slopes) on

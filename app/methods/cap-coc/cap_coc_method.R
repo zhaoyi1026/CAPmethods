@@ -1,7 +1,7 @@
 # =============================================================================
 # CAP-CoC -- Covariance-on-Covariance regression  (plugin)
 # -----------------------------------------------------------------------------
-# Method code from the CAPmethods package (>= 0.2.0: CAP-CoC V4). Regresses
+# Method code from the CAPmethods package (>= 0.2.1: CAP-CoC V4). Regresses
 # the projected log-variance of an OUTCOME covariance (gamma' Sigma_i gamma) on
 # the projected log-variance of a PREDICTOR covariance (theta' Delta_i theta),
 # adjusting for covariates W. Both gamma and theta are learned from data.

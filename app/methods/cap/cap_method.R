@@ -2,8 +2,8 @@
 # CAP -- Covariate Assisted Principal regression  (plugin)
 # -----------------------------------------------------------------------------
 # Classical CAP = HDCAP with cov.shrinkage = FALSE, method code from the
-# CAPmethods package (>= 0.2.0: HDCAP V9; the CAP/V7 folder has the same
-# changes); registers it with the website. This file is the template every other
+# CAPmethods package (>= 0.2.1: HDCAP V10; the CAP/V7 folder has the changes
+# of HDCAP V9); registers it with the website. This file is the template every other
 # CAP-family method follows.
 # =============================================================================
 

@@ -3,7 +3,7 @@
 #
 # Instead of sourcing each method's sibling `Vn/` folder and dyn.load()-ing its
 # kernel, every plugin pulls its method code from the CAPmethods package
-# (>= 0.2.0 bundles HDCAP V9, LCAP V7, MCAP V5, CAP-CoC V4, CAP-mediation V5,
+# (>= 0.2.1 bundles HDCAP V10, LCAP V8, MCAP V5, CAP-CoC V4, CAP-mediation V5,
 # HCAP V3, CAP-clustering V5). The package keeps each method's functions in its
 # own private environment (CAPmethods:::.cap_envs[[method]]) with the compiled
 # kernels registered in the package DLL; every .Call names that DLL
@@ -30,7 +30,7 @@
 #   CAP-clust. -> "cluster"
 # =============================================================================
 
-CAP_PKG_MIN_VERSION <- "0.2.0"   # the method versions the plugins are written for
+CAP_PKG_MIN_VERSION <- "0.2.1"   # the method versions the plugins are written for
 
 cap_pkg_env <- function(method) {
   if (!requireNamespace("CAPmethods", quietly = TRUE))

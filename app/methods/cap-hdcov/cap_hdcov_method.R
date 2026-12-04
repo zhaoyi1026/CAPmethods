@@ -1,7 +1,7 @@
 # =============================================================================
 # CAP-HDcov (HCAP) -- CAP regression with High-Dimensional Covariates  (plugin)
 # -----------------------------------------------------------------------------
-# Method code from the CAPmethods package (>= 0.2.0: CAP-HDcov V3). Unlike
+# Method code from the CAPmethods package (>= 0.2.1: CAP-HDcov V3). Unlike
 # the other CAP methods, the modelling challenge here is a LARGE number of
 # COVARIATES q: a shared projection gamma summarizes each subject's response
 # covariance, and the projected log-variance is regressed on the high-dim

@@ -1,7 +1,7 @@
 # =============================================================================
 # HDCAP -- High-Dimensional Covariate Assisted Principal regression  (plugin)
 # -----------------------------------------------------------------------------
-# Method code from the CAPmethods package (>= 0.2.0: HDCAP V9); registers it
+# Method code from the CAPmethods package (>= 0.2.1: HDCAP V10); registers it
 # with the website. Mirrors the CAP plugin structure.
 # =============================================================================
 
