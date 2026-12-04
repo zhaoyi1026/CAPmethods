@@ -5,6 +5,8 @@ A Shiny web app to **demonstrate** and **run** the Covariate-Assisted Principal
 [**CAPmethods**](../) R package — every method (and its compiled C++ kernel) comes
 from that package, so the app itself is pure R/UI code.
 
+![Map of the CAPmethods family: cross-sectional covariance regression (classical CAP and HDCAP via hdcap(), CAP-HDcov via hcap()), longitudinal and multilevel regression (LCAP via lcap(), MCAP via mcap()), covariance predictors and mediators (CAP-CoC via coc(), CAP-mediation via capmediation()), and covariance clustering (CAP-clustering via cappcl())](../man/figures/cap-methods-map.png)
+
 For each method the site offers:
 
 - **Overview** — a plain-language explanation and a link to the paper.
