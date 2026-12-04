@@ -4,10 +4,14 @@
   draws are removed by Cook's distance in ``lm(x ~ 1)`` (threshold ``4/(m-4)``),
   repeatedly;
 * estimates and SEs are the mean and SD of the draws;
-* HDCAP: percentile CI (default) or R's ``BC.CI``; LCAP: also sigma2 / Omega;
+* HDCAP: percentile CI (default) or R's ``BC.CI`` (CAPmethods 0.2.1: Efron's BCa,
+  z0 from the full-data estimate, acceleration from the jackknife); LCAP: also
+  sigma2 / Omega;
   CAP-clustering: each resample refit at the given memberships
   (``capPCL_coef_class``), alpha inference with cluster 1 the reference.
 """
+import warnings
+
 import numpy as np
 from scipy.stats import gamma as gamma_dist
 
@@ -25,12 +29,29 @@ def test_cook_trim_is_rs():
     assert np.array_equal(_core._cook_trim(y), y)
 
 
+# R (CAPmethods 0.2.1): th <- qgamma(seq(0.01, 0.99, length.out = 40), 2);
+# jk <- qgamma(seq(0.02, 0.98, length.out = 25), 3); BC.CI(th, 40, ...)
+R_BC_CI = [
+    (dict(conf_level=0.95, theta_hat=1.2, jack=True), (0.15890669856900261, 3.4760676734224618)),
+    (dict(conf_level=0.95, theta_hat=1.2), (0.16621153601606473, 3.6149336650267845)),
+    (dict(), (0.47064516637794279, 6.2473636591633337)),          # z0 at the mean, a = 0
+    (dict(conf_level=0.9, theta_hat=2.0, jack="na"), (0.60400454049854724, 5.4876194140738779)),
+]
+
+
 def test_bc_ci_is_rs():
-    # R: BC.CI(qgamma(seq(0.01, 0.99, length.out = 40), 2), sims = 40).  R's formula
-    # (acceleration 36 times the usual one) gives lower > upper here; kept as R.
     th = gamma_dist.ppf(np.linspace(0.01, 0.99, 40), 2)
-    lo, hi = _core._bc_ci(th, 40)
-    assert abs(lo - 5.3527377045141504) < 1e-12 and abs(hi - 3.0172295366056856) < 1e-12
+    jk = gamma_dist.ppf(np.linspace(0.02, 0.98, 25), 3)
+    for kw, ref in R_BC_CI:
+        kw = dict(kw)
+        jack = kw.pop("jack", None)
+        tj = jk if jack is True else (np.r_[jk[:10], np.nan, jk[10:]] if jack == "na" else None)
+        lo, hi = _core._bc_ci(th, 40, theta_jack=tj, **kw)
+        assert abs(lo - ref[0]) < 1e-12 and abs(hi - ref[1]) < 1e-12
+    with warnings.catch_warnings(record=True) as w:         # every draw below the estimate
+        warnings.simplefilter("always")
+        assert np.all(np.isnan(_core._bc_ci(th, 40, theta_hat=10.0)))
+    assert len(w) == 1
 
 
 def test_hdcap_boot_summary():
@@ -39,7 +60,15 @@ def test_hdcap_boot_summary():
     assert np.allclose(r["estimate"], np.nanmean(r["boot"], axis=0))
     assert np.allclose(r["lower"], np.nanquantile(r["boot"], 0.025, axis=0))
     rb = hdcap.cap_beta_boot(Y, X, g, cov_shrinkage=False, sims=30, boot_ci_type="bca")
-    assert np.allclose(rb["lower"], [_core._bc_ci(rb["boot"][:, j], 30)[0] for j in range(X.shape[1])])
+    # BCa: z0 from the full-data estimate, acceleration from the leave-one-out fits
+    bh = hdcap.cap_beta(Y, X, g, cov_shrinkage=False)["beta"]
+    jack = np.array([hdcap.cap_beta(Y[:i] + Y[i + 1:], np.delete(X, i, 0), g, cov_shrinkage=False)["beta"]
+                     for i in range(len(Y))])
+    for j in range(X.shape[1]):
+        assert np.allclose([rb["lower"][j], rb["upper"][j]],
+                           _core._bc_ci(rb["boot"][:, j], 30, 0.95, bh[j], jack[:, j]))
+    rg = hdcap.cap_beta_boot(Y, X, g, cov_shrinkage=False, sims=30, boot_ci_type="bca", beta=bh + rb["se"])
+    assert not np.allclose(rg["lower"], rb["lower"])          # beta= is the full-data estimate
 
 
 def test_lcap_boot_summary():
@@ -50,6 +79,27 @@ def test_lcap_boot_summary():
     assert r["beta1_Omega"]["estimate"].shape == (d["X"][0].shape[1] - 1,)
     with np.testing.assert_raises(ValueError):
         lcap.cap_beta_boot(d["Y"], d["X"], d["gamma"], sims=2, boot_ci_type="other")
+
+
+def test_lcap_boot_bca():
+    # BCa of beta and sigma2: z0 from the full-data fit, acceleration from the
+    # leave-one-out fits (n = 20 and tol = 1e-3: every draw converges)
+    d = _sim_lcap(n=20)
+    Y, X, g = d["Y"], d["X"], d["gamma"]
+    kw = dict(cov_shrinkage=False, tol=1e-3)
+    r = lcap.cap_beta_boot(Y, X, g, sims=10, boot_ci_type="bca", **kw)
+    assert not np.isnan(r["boot"]).any()
+    full = lcap.cap_beta(Y, X, g, score_return=False, **kw)
+    jk = [lcap.cap_beta(Y[:i] + Y[i + 1:], X[:i] + X[i + 1:], g, score_return=False, **kw)
+          for i in range(len(Y))]
+    jb = np.array([f["beta"] for f in jk]); js = np.array([f["beta0_sigma2"] for f in jk])
+    for j in range(len(r["lower"])):
+        assert np.allclose([r["lower"][j], r["upper"][j]],
+                           _core._bc_ci(r["boot"][j], 10, 0.95, full["beta"][j], jb[:, j]))
+    s2 = r["beta0_sigma2"]
+    assert np.allclose([s2["lower"], s2["upper"]],
+                       _core._bc_ci(r["boot_sigma2"], 10, 0.95, full["beta0_sigma2"], js),
+                       equal_nan=True)
 
 
 def test_pcl_coef_class_is_rs():

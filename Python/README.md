@@ -94,9 +94,17 @@ with R / recover the truth on the identifiable quantities.
   membership coefficients `alpha` get inference too. On the package examples
   the tables equal R's: HDCAP (percentile and BCa) within 2e-13, LCAP 2e-11
   (with the draws R drops), CoC 3e-15, CAP-clustering β 1e-12 and α 5e-7 (the
-  Firth logistic vs `brmultinom` tolerance). `BC.CI` is kept as in R: its
-  acceleration is 36 times the usual one, so BCa limits can be far off or
-  inverted.
+  Firth logistic vs `brmultinom` tolerance).
+- **The BCa interval is R's (CAPmethods 0.2.1).** `boot_ci_type = "bca"` of
+  HDCAP and LCAP `cap_beta_boot` is Efron's BCa, as `boot::boot.ci(type =
+  "bca")`: the bias correction counts the draws below the estimate from all
+  subjects (HDCAP: new argument `beta`; default `cap_beta` on all subjects), and
+  the acceleration comes from the jackknife (the fit leaving out each subject in
+  turn; `n` more fits, only for `"bca"`). CAPmethods 0.2.0 took the acceleration
+  from the draws, with 1/6 for 6 (its sign reversed, its size shrinking with
+  the number of draws), and the bias correction from their mean. On the package
+  examples the BCa tables equal R 0.2.1's: HDCAP within 2e-13, LCAP β 6e-12 and
+  σ² 1e-14.
 
 ## What's new in 0.2.0
 

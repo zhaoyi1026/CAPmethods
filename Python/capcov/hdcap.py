@@ -411,7 +411,8 @@ def cap_reg(Y, X, stop_crt="nD", nD=None, DfD_thred=5.0, cov_shrinkage=False,
 
 # --------------------------------------------------------- bootstrap beta -----
 def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
-                  seed=100, max_itr=1000, tol=1e-4, beta0=None, boot_ci_type="perc"):
+                  seed=100, max_itr=1000, tol=1e-4, beta0=None, boot_ci_type="perc",
+                  beta=None):
     """Subject-level bootstrap inference for ``beta`` at a fixed ``gamma``
     (== R ``cap_beta_boot``).
 
@@ -422,7 +423,11 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
     objective.  As R, a draw is kept when its fit converged; when a draw is
     missing, outlying draws are removed by Cook's distance; the estimate and SE are
     the mean and SD of the draws; the CI is ``boot_ci_type`` ``"perc"`` (percentile,
-    R's default) or ``"bca"`` (R's ``BC.CI``; percentile when a draw is missing).
+    R's default) or ``"bca"`` (percentile when a draw is missing).  ``"bca"`` is
+    Efron's BCa of R (CAPmethods >= 0.2.1, :func:`capcov._core._bc_ci`): the bias
+    correction from ``beta``, the estimate from all subjects at ``gamma`` (``None``:
+    :func:`cap_beta` on all subjects), the acceleration from the jackknife (the fit
+    leaving out each subject in turn; converged fits only): ``n`` more fits.
     """
     Y = as_matrix_list(Y)
     X = np.asarray(X, float)
@@ -450,7 +455,22 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
     pval = 2 * (1 - norm.cdf(np.abs(stat)))
     ci_type = "perc" if np.isnan(boot).any() else boot_ci_type
     if ci_type == "bca":
-        ci = np.array([_bc_ci(boot[:, j], sims, conf_level) for j in range(q)])
+        if beta is None:
+            beta = cap_beta(Y, X, gamma, cov_shrinkage=cov_shrinkage,
+                            max_itr=max_itr, tol=tol, beta0=B0)["beta"]
+        beta = np.asarray(beta, dtype=float).ravel()
+        jack = np.full((n, q), np.nan)       # R: the fit leaving out subject i
+        for i in range(n):
+            keep = np.arange(n) != i
+            try:
+                res = cap_beta([Y[k] for k in range(n) if k != i], X[keep, :], gamma,
+                               cov_shrinkage=cov_shrinkage, max_itr=max_itr, tol=tol, beta0=B0)
+                if res["convergence"]:
+                    jack[i, :] = res["beta"]
+            except Exception:
+                pass
+        ci = np.array([_bc_ci(boot[:, j], sims, conf_level, beta[j], jack[:, j])
+                       for j in range(q)])
     elif ci_type == "perc":
         lo, hi = (1 - conf_level) / 2, 1 - (1 - conf_level) / 2
         ci = np.column_stack([np.nanquantile(boot, lo, axis=0), np.nanquantile(boot, hi, axis=0)])

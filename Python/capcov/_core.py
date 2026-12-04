@@ -6,6 +6,8 @@ generalized smallest-eigenvector solve, and the deviation-from-diagonality).
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 from scipy.linalg import eigh
 
@@ -152,22 +154,39 @@ def _cook_trim(x):
             x[out] = np.nan
 
 
-def _bc_ci(theta, sims, conf_level=0.95):
-    """R's ``BC.CI(theta, sims, conf.level)``: the bias-corrected and accelerated
-    bootstrap interval of the HDCAP / LCAP code (draws without NaN).
+def _bc_ci(theta, sims, conf_level=0.95, theta_hat=None, theta_jack=None):
+    """R's ``BC.CI(theta, sims, conf.level, theta.hat, theta.jack)`` (HDCAP V10,
+    LCAP V8; CAPmethods >= 0.2.1): Efron's BCa bootstrap interval, as
+    ``boot::boot.ci(type = "bca")`` with R's ``quantile()`` for the limits (draws
+    without NaN).
 
-    Kept exactly as R: the bias correction uses the mean of the draws, and the
-    acceleration ``sum(U^3) / ((1/6) * sum(U^2)^(3/2))`` is 36 times the usual
-    ``sum(U^3) / (6 * sum(U^2)^(3/2))``, so with skewed draws the limits can be
-    far off or inverted (lower > upper)."""
+    ``theta_hat``: the estimate from all subjects; the bias correction is
+    ``z0 = Phi^{-1}(share of the draws below it)`` (``None``: the mean of the
+    draws).  ``theta_jack``: the jackknife estimates, one per left-out subject
+    (NaN = not converged, left out); the acceleration is
+    ``sum(U^3) / (6 sum(U^2)^(3/2))``, ``U = (m - 1)(mean(theta_jack) - theta_jack)``
+    (``None``: no acceleration).  When every draw is on one side of ``theta_hat``
+    the limits are NaN, with a warning, as R.  (CAPmethods 0.2.0 took the
+    acceleration from the draws, with 1/6 for 6, and z0 at the mean of the draws.)
+    """
     from scipy.stats import norm
     theta = np.asarray(theta, dtype=float)
     low = (1 - conf_level) / 2
     high = 1 - low
-    mt = theta.mean()
-    z = norm.ppf(np.sum(theta < mt) / sims)
-    U = (sims - 1) * (mt - theta)
-    a = np.sum(U ** 3) / ((1 / 6) * np.sum(U ** 2) ** 1.5)
+    th = theta.mean() if theta_hat is None else float(theta_hat)
+    z = norm.ppf(np.sum(theta < th) / sims)
+    if not np.isfinite(z):
+        warnings.warn("BC.CI: all bootstrap estimates are on one side of the estimate; "
+                      "no BCa interval")
+        return np.nan, np.nan
+    a = 0.0
+    if theta_jack is not None:
+        tj = np.asarray(theta_jack, dtype=float)
+        tj = tj[~np.isnan(tj)]
+        if len(tj) > 1:
+            U = (len(tj) - 1) * (tj.mean() - tj)
+            if np.sum(U ** 2) > 0:
+                a = np.sum(U ** 3) / (6 * np.sum(U ** 2) ** 1.5)
     lo = norm.cdf(z + (z + norm.ppf(low)) / (1 - a * (z + norm.ppf(low))))
     hi = norm.cdf(z + (z + norm.ppf(high)) / (1 - a * (z + norm.ppf(high))))
     return np.quantile(theta, lo), np.quantile(theta, hi)

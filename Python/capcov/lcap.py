@@ -633,8 +633,11 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000,
     kept when its fit converged; when a draw is missing, outlying draws of beta are
     removed by Cook's distance; the estimates and SEs are the means and SDs of the
     draws; the CI (beta and sigma2) is ``boot_ci_type`` ``"perc"`` (R's default),
-    ``"boot.se"`` (estimate +- z SE) or ``"bca"`` (R's ``BC.CI``; percentile when
-    a draw is missing).  ``beta0_sigma2`` (random-intercept variance) and
+    ``"boot.se"`` (estimate +- z SE) or ``"bca"`` (percentile when a draw is
+    missing).  ``"bca"`` is Efron's BCa of R (CAPmethods >= 0.2.1,
+    :func:`capcov._core._bc_ci`): the bias correction from the estimate from all
+    subjects, the acceleration from the jackknife (the fit leaving out each
+    subject in turn; converged fits only): ``n + 1`` more fits.  ``beta0_sigma2`` (random-intercept variance) and
     ``beta1_Omega`` (diagonal of the random-slope covariance; R's off-diagonal
     entries are 0) get estimate, SE, statistic and p-value; ``beta0_sigma2`` also
     a CI.  Keys ``estimate`` ... ``upper`` and ``boot`` are those of beta.
@@ -684,8 +687,24 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000,
     ci_type = "perc" if (boot_ci_type == "bca" and np.isnan(boot).any()) else boot_ci_type
     lo, hi = (1 - conf_level) / 2, 1 - (1 - conf_level) / 2
     if ci_type == "bca":
-        ci = np.array([_bc_ci(boot[j], sims, conf_level) for j in range(q)])
-        s2_ci = _bc_ci(boot_s2, sims, conf_level)
+        full = cap_beta(Y, X, gamma, cov_shrinkage=cov_shrinkage,
+                        max_itr=max_itr, tol=tol, score_return=False)
+        jack = np.full((q, n), np.nan)       # R: the fit leaving out subject i
+        jack_s2 = np.full(n, np.nan)
+        for i in range(n):
+            try:
+                rt = cap_beta([Y[k] for k in range(n) if k != i],
+                              [X[k] for k in range(n) if k != i], gamma,
+                              cov_shrinkage=cov_shrinkage, max_itr=max_itr, tol=tol,
+                              score_return=False)
+                if rt["convergence"]:
+                    jack[:, i] = rt["beta"]
+                    jack_s2[i] = rt["beta0_sigma2"]
+            except Exception:
+                pass
+        bh = np.asarray(full["beta"], dtype=float).ravel()
+        ci = np.array([_bc_ci(boot[j], sims, conf_level, bh[j], jack[j]) for j in range(q)])
+        s2_ci = _bc_ci(boot_s2, sims, conf_level, full["beta0_sigma2"], jack_s2)
     elif ci_type == "perc":
         ci = np.column_stack([np.nanquantile(boot, lo, axis=1),
                               np.nanquantile(boot, hi, axis=1)])
