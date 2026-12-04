@@ -78,13 +78,25 @@ with R / recover the truth on the identifiable quantities.
   `coc_coef_boot` and `cap_pcl_coef_boot` resample the subjects as R: draw `b`
   (1, ..., `sims`) is `set.seed(seed + b); sample(1:n, n, replace = TRUE)`,
   `seed` 100 by default as in R (0.2.0: numpy). On the package examples the
-  draws equal R's (within 1e-14), and the CoC inference (estimate, SE, p-value,
-  CI) is identical to R's. The summaries of the draws still differ from R's
-  elsewhere: HDCAP's CI is estimate ± z·SE (R: percentile by default); LCAP's
-  estimate is the full-data fit (R: the mean of the draws), and R keeps only
-  the draws that converged; when a draw is missing, R also removes outlying
-  draws by Cook's distance (HDCAP, LCAP); CAP-clustering refits every draw by
-  EM, where R refits at the given cluster labels (`capPCL_coef_class`).
+  draws equal R's (within 1e-14).
+- **The bootstrap summaries are R's.** As R, a draw is kept when its fit
+  converged; when a draw is missing, outlying draws are removed by Cook's
+  distance (`lm(x ~ 1)`, threshold `4/(m − 4)`, repeated); the estimates and SEs
+  are the means and SDs of the draws. HDCAP `cap_beta_boot`: CI `boot_ci_type`
+  `"perc"` (R's default; 0.2.0: estimate ± z·SE) or `"bca"` (R's `BC.CI`).
+  LCAP `cap_beta_boot`: the estimate is the mean of the draws (0.2.0: the
+  full-data fit), `"bca"` added, and inference for the random-intercept variance
+  (`beta0_sigma2`) and the random-slope variances (`beta1_Omega`, diagonal).
+  CoC `coc_coef_boot`: R's `outlier_remove` option. CAP-clustering
+  `cap_pcl_coef_boot`: as R, each resample is refit at the resampled
+  memberships `eta` (new argument; default the full-data fit's `eta_est`) by the
+  new `cap_pcl_coef_class` (R's `capPCL_coef_class`) instead of the EM, and the
+  membership coefficients `alpha` get inference too. On the package examples
+  the tables equal R's: HDCAP (percentile and BCa) within 2e-13, LCAP 2e-11
+  (with the draws R drops), CoC 3e-15, CAP-clustering β 1e-12 and α 5e-7 (the
+  Firth logistic vs `brmultinom` tolerance). `BC.CI` is kept as in R: its
+  acceleration is 36 times the usual one, so BCa limits can be far off or
+  inverted.
 
 ## What's new in 0.2.0
 
@@ -359,7 +371,7 @@ capcov/
   hdcap.py      # HDCAP/CAP: cap_reg, cap_beta, cap_beta_boot, obj_func, cap_beta0_v5  [done]
   coc.py        # CAP-CoC: coc_reg, coc_coef, coc_coef_asmp, coc_coef_boot, coc_beta0_v3  [done]
   lcap.py       # LCAP: cap_reg, cap_beta, cap_beta_boot, diag_level  [done]
-  clustering.py # CAP-clustering: cap_pcl, cap_pcl_coef, cap_pcl_coef_boot  [done]
+  clustering.py # CAP-clustering: cap_pcl, cap_pcl_coef, cap_pcl_coef_class, cap_pcl_coef_boot  [done]
   mediation.py  # CAP-mediation: cap_med, cap_med_coef, cap_med_d1  [done]
   examples.py   # built-in example-data generators (one per implemented method)
   references.py # per-method citations + DOIs; capcov.references()

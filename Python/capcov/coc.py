@@ -34,7 +34,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._core import (as_matrix_list, cov_ls, scores, accum, gamma_solve, diag_level, r_rnorm,
-                    r_sample)
+                    r_sample, _cook_trim)
 
 __all__ = ["coc_reg", "coc_coef", "coc_coef_asmp", "coc_coef_boot", "coc_beta0_v3"]
 
@@ -774,11 +774,13 @@ def coc_coef_asmp(Y, X, W, gamma, theta, conf_level=0.95, cov_shrinkage_y=True,
 
 def coc_coef_boot(Y, X, W, gamma, theta, cov_shrinkage_y=True, cov_shrinkage_x=True,
                   sims=1000, boot_ci_type="se", conf_level=0.95, max_itr=1000,
-                  tol=1e-4, seed=100, beta0=None):
+                  tol=1e-4, seed=100, beta0=None, outlier_remove=False):
     """Bootstrap inference for (alpha, beta) (== R ``COCReg.coef.boot``).
 
     The resamples are R's: draw ``b`` (1, ..., ``sims``) is
     ``set.seed(seed + b); sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).
+    ``outlier_remove`` (R's ``outlier.remove``, default False): when a draw is
+    missing, remove outlying draws by Cook's distance before the summaries.
     """
     from scipy.stats import norm
     Y = as_matrix_list(Y)
@@ -805,6 +807,10 @@ def coc_coef_boot(Y, X, W, gamma, theta, cov_shrinkage_y=True, cov_shrinkage_x=T
         except Exception:
             pass
 
+    if outlier_remove:                     # R: Cook's distance, when a draw is missing
+        alpha_boot = _cook_trim(alpha_boot)
+        for j in range(r):
+            beta_boot[j] = _cook_trim(beta_boot[j])
     a_est = np.nanmean(alpha_boot)
     a_se = np.nanstd(alpha_boot, ddof=1)
     b_est = np.nanmean(beta_boot, axis=1)

@@ -130,6 +130,49 @@ def r_choose_columns(G, ninitial, seed):
     return G[:, np.sort(r_sample(G.shape[1], ninitial, seed))]
 
 
+# ------------------------------------------------ R's bootstrap summaries -------
+def _cook_trim(x):
+    """R's removal of outlying bootstrap draws (HDCAP, LCAP, CoC, clustering): when a
+    draw is missing (NaN), the draws whose Cook's distance in ``lm(x ~ 1)`` exceeds
+    ``4 / (m - 4)`` (m = number of draws left) are set to NaN, repeatedly until none
+    is.  Without a missing draw nothing is removed.  Returns a copy."""
+    x = np.array(x, dtype=float)
+    if not np.isnan(x).any():
+        return x
+    with np.errstate(divide="ignore", invalid="ignore"):
+        while True:
+            ok = np.flatnonzero(~np.isnan(x))
+            m = len(ok)
+            e = x[ok] - x[ok].mean()
+            s2 = np.sum(e ** 2) / (m - 1)
+            cook = e ** 2 / s2 * m / (m - 1) ** 2      # hat = 1/m, one parameter
+            out = ok[cook > 4.0 / (m - 4)]
+            if len(out) == 0:
+                return x
+            x[out] = np.nan
+
+
+def _bc_ci(theta, sims, conf_level=0.95):
+    """R's ``BC.CI(theta, sims, conf.level)``: the bias-corrected and accelerated
+    bootstrap interval of the HDCAP / LCAP code (draws without NaN).
+
+    Kept exactly as R: the bias correction uses the mean of the draws, and the
+    acceleration ``sum(U^3) / ((1/6) * sum(U^2)^(3/2))`` is 36 times the usual
+    ``sum(U^3) / (6 * sum(U^2)^(3/2))``, so with skewed draws the limits can be
+    far off or inverted (lower > upper)."""
+    from scipy.stats import norm
+    theta = np.asarray(theta, dtype=float)
+    low = (1 - conf_level) / 2
+    high = 1 - low
+    mt = theta.mean()
+    z = norm.ppf(np.sum(theta < mt) / sims)
+    U = (sims - 1) * (mt - theta)
+    a = np.sum(U ** 3) / ((1 / 6) * np.sum(U ** 2) ** 1.5)
+    lo = norm.cdf(z + (z + norm.ppf(low)) / (1 - a * (z + norm.ppf(low))))
+    hi = norm.cdf(z + (z + norm.ppf(high)) / (1 - a * (z + norm.ppf(high))))
+    return np.quantile(theta, lo), np.quantile(theta, hi)
+
+
 def as_matrix_list(Y):
     """Coerce a list/sequence of array-likes to a list of 2-D float arrays."""
     return [np.asarray(Yi, dtype=float).reshape(np.asarray(Yi).shape[0], -1) for Yi in Y]

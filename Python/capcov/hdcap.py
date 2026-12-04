@@ -29,7 +29,7 @@ import numpy as np
 
 from ._core import (as_matrix_list, sigma_cube, scores, accum, gamma_solve,
                     diag_level, r_rnorm, r_unit_columns, r_choose_columns,
-                    r_sample)
+                    r_sample, _cook_trim, _bc_ci)
 
 __all__ = ["cap_reg", "cap_beta", "cap_beta_boot", "obj_func", "cap_beta0_v5"]
 
@@ -411,14 +411,18 @@ def cap_reg(Y, X, stop_crt="nD", nD=None, DfD_thred=5.0, cov_shrinkage=False,
 
 # --------------------------------------------------------- bootstrap beta -----
 def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
-                  seed=100, max_itr=1000, tol=1e-4, beta0=None):
-    """Subject-level bootstrap inference for ``beta`` at a fixed ``gamma``.
+                  seed=100, max_itr=1000, tol=1e-4, beta0=None, boot_ci_type="perc"):
+    """Subject-level bootstrap inference for ``beta`` at a fixed ``gamma``
+    (== R ``cap_beta_boot``).
 
     The resamples are R's: draw ``b`` (1, ..., ``sims``) is
     ``set.seed(seed + b); sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).
     ``beta0``: initial value(s) of beta of every bootstrap fit (default: the two
     of :func:`cap_reg`); each fit keeps the converged estimate with the lowest
-    objective.
+    objective.  As R, a draw is kept when its fit converged; when a draw is
+    missing, outlying draws are removed by Cook's distance; the estimate and SE are
+    the mean and SD of the draws; the CI is ``boot_ci_type`` ``"perc"`` (percentile,
+    R's default) or ``"bca"`` (R's ``BC.CI``; percentile when a draw is missing).
     """
     Y = as_matrix_list(Y)
     X = np.asarray(X, float)
@@ -436,11 +440,21 @@ def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000, conf_level=0.95,
                 boot[b, :] = res["beta"]
         except Exception:
             pass
-    est = np.nanmean(boot, axis=0)
-    se = np.nanstd(boot, axis=0, ddof=1)
-    stat = est / se
     from scipy.stats import norm
+    for j in range(q):                       # R: Cook's distance, when a draw is missing
+        boot[:, j] = _cook_trim(boot[:, j])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        est = np.nanmean(boot, axis=0)
+        se = np.nanstd(boot, axis=0, ddof=1)
+        stat = est / se
     pval = 2 * (1 - norm.cdf(np.abs(stat)))
-    z = norm.ppf(1 - (1 - conf_level) / 2)
+    ci_type = "perc" if np.isnan(boot).any() else boot_ci_type
+    if ci_type == "bca":
+        ci = np.array([_bc_ci(boot[:, j], sims, conf_level) for j in range(q)])
+    elif ci_type == "perc":
+        lo, hi = (1 - conf_level) / 2, 1 - (1 - conf_level) / 2
+        ci = np.column_stack([np.nanquantile(boot, lo, axis=0), np.nanquantile(boot, hi, axis=0)])
+    else:
+        raise ValueError("boot_ci_type must be 'perc' or 'bca'")
     return dict(estimate=est, se=se, statistic=stat, pvalue=pval,
-                lower=est - z * se, upper=est + z * se, boot=boot)
+                lower=ci[:, 0], upper=ci[:, 1], boot=boot)

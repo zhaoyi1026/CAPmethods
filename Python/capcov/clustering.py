@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import gamma_solve, r_rnorm, r_choose_columns, r_sample
+from ._core import gamma_solve, r_rnorm, r_choose_columns, r_sample, _cook_trim
 
-__all__ = ["cap_pcl", "cap_pcl_coef", "cap_pcl_coef_boot", "diag_level"]
+__all__ = ["cap_pcl", "cap_pcl_coef", "cap_pcl_coef_class", "cap_pcl_coef_boot", "diag_level"]
 
 
 # --------------------------------------------------------------------------- #
@@ -434,50 +434,129 @@ def cap_pcl(Y, X, W, ncluster=2, stop_crt="nD", nD=None, DfD_thred=2.0, H=None,
 # --------------------------------------------------------------------------- #
 # bootstrap inference for beta at a fixed gamma + membership (== capPCL_coef_boot)
 # --------------------------------------------------------------------------- #
+def cap_pcl_coef_class(Y, X, W, gamma, eta, max_itr=1000, tol=1e-4, score_return=True):
+    """Coefficients at given cluster memberships (== R ``capPCL_coef_class``).
+
+    ``eta``: ``n x K`` membership probabilities (or 0/1 indicators).  ``alpha``: the
+    membership model fit to the hard labels ``argmax(eta)`` with weights ``T_i``
+    (R: ``brmultinom(..., weights = Tvec, ref = 1)``; here the weighted Firth
+    logistic for K = 2, a weighted multinomial logit otherwise); ``beta``: Newton
+    iterations with weights ``eta[:, k]`` from R's ``set.seed(100)`` start.
+    """
+    X = np.asarray(X, dtype=float)
+    W = np.asarray(W, dtype=float)
+    eta = np.asarray(eta, dtype=float)
+    q1 = X.shape[1]
+    K = eta.shape[1]
+    gamma = np.asarray(gamma, dtype=float).ravel()
+    S, Tvec = _smat(Y)
+    score = _score(S, gamma)
+    cls = np.argmax(eta, axis=1)
+    if len(np.unique(cls)) < K:          # R: brmultinom fails with a class missing
+        raise RuntimeError("capPCL_coef_class: a cluster has no member.")
+    alpha = _membership_fit(W, cls, Tvec, K)
+    beta0 = r_rnorm(q1 * K, 100).reshape(K, q1).T      # R: set.seed(100); matrix(rnorm(q1*K), q1, K)
+    rcond = np.sqrt(np.finfo(float).eps)               # as MASS::ginv
+    s = 0
+    diff = 100.0
+    beta_new = beta0
+    while s <= max_itr and diff > tol:
+        s += 1
+        beta_new = np.empty((q1, K))
+        for k in range(K):
+            e = np.exp(-X @ beta0[:, k])
+            d1 = X.T @ (Tvec * eta[:, k] * (1 - e * score) / 2.0)
+            d2 = X.T @ ((Tvec * eta[:, k] * e * score / 2.0)[:, None] * X)
+            beta_new[:, k] = beta0[:, k] - np.linalg.pinv(d2, rcond) @ d1
+        diff = np.max(np.abs(beta_new - beta0))
+        beta0 = beta_new
+    eta_int = np.zeros_like(eta)
+    eta_int[np.arange(eta.shape[0]), cls] = 1.0
+    res = {
+        "gamma": gamma, "beta": beta_new, "alpha": alpha, "class": cls + 1, "eta": eta,
+        "logLik": _ll_full(S, X, W, eta_int, gamma, beta_new, alpha, Tvec),
+        "nitr": s, "convergence": s < max_itr,
+    }
+    if score_return:
+        res["score"] = score
+    return res
+
+
 def cap_pcl_coef_boot(Y, X, W, gamma, ncluster=2, sims=1000, boot_ci_type="se",
                       conf_level=0.95, seed=100, max_itr=1000, tol=1e-4,
-                      verbose=False):
-    """Bootstrap inference for the per-cluster ``beta`` (== R ``capPCL_coef_boot``).
+                      verbose=False, eta=None):
+    """Bootstrap inference for the per-cluster ``beta`` and the membership ``alpha``
+    (== R ``capPCL_coef_boot``).
 
-    The resamples are R's: draw ``b`` (1, ..., ``sims``) is ``set.seed(seed + b);
-    sample(1:n, n, replace = TRUE)`` (R: ``seed = 100``).  Unlike R, which refits each
-    resample at the given cluster labels (``capPCL_coef_class``), every draw reruns
-    the EM; clusters are aligned to the full-sample fit each draw (by membership
-    overlap) to mitigate label switching.
+    ``eta``: ``n x K`` membership probabilities of the subjects, as R's ``eta``
+    (e.g. a fit's ``eta_est``); ``None`` (default): those of
+    ``cap_pcl_coef(Y, X, W, gamma, ncluster)``.  As R, each resample is refit at
+    the resampled memberships (:func:`cap_pcl_coef_class`), and the resamples are
+    R's: draw ``b`` (1, ..., ``sims``) is ``set.seed(seed + b); sample(1:n, n,
+    replace = TRUE)`` (R: ``seed = 100``).  A draw is kept when its fit converged;
+    when a draw is missing, outlying draws are removed by Cook's distance; the
+    estimates and SEs are the means and SDs of the draws (cluster 1 is the
+    reference of ``alpha``: statistic 0); the CI is ``boot_ci_type`` ``"se"``
+    (estimate +- z SE, R's default) or ``"perc"``.  Keys ``estimate`` ...
+    ``upper`` and ``boot`` (``q1 x K x sims``) are those of beta; ``alpha`` holds
+    the same for alpha, ``alpha_boot`` its draws.
     """
     from scipy.stats import norm
+    if boot_ci_type not in ("se", "perc"):
+        raise ValueError("boot_ci_type must be 'se' or 'perc'")
     X = np.asarray(X, dtype=float)
     W = np.asarray(W, dtype=float)
     n = len(Y)
-    base = cap_pcl_coef(Y, X, W, gamma, ncluster=ncluster, max_itr=max_itr, tol=tol)
-    q1, K = base["beta"].shape
-    boot = np.full((q1, K, sims), np.nan)
+    if eta is None:
+        eta = cap_pcl_coef(Y, X, W, gamma, ncluster=ncluster, max_itr=max_itr,
+                           tol=tol)["eta_est"]
+    eta = np.asarray(eta, dtype=float)
+    q1, q2, K = X.shape[1], W.shape[1], eta.shape[1]
+    beta_boot = np.full((q1, K, sims), np.nan)
+    alpha_boot = np.full((q2, K, sims), np.nan)
     for b in range(sims):
         idx = r_sample(n, n, seed + b + 1, replace=True)   # R: set.seed(100+b); sample(1:n, n, TRUE), b = 1..sims
-        Yt = [Y[i] for i in idx]
         try:
-            rt = cap_pcl_coef(Yt, X[idx], W[idx], gamma, ncluster=ncluster,
-                              max_itr=max_itr, tol=tol)
-            perm = _align_clusters(base["beta"], rt["beta"])
-            boot[:, :, b] = rt["beta"][:, perm]
+            rt = cap_pcl_coef_class([Y[i] for i in idx], X[idx], W[idx], gamma, eta[idx],
+                                    max_itr=max_itr, tol=tol, score_return=False)
+            if rt["convergence"]:
+                beta_boot[:, :, b] = rt["beta"]
+                alpha_boot[:, :, b] = rt["alpha"]
         except Exception:
             pass
         if verbose:
             print(f"Bootstrap sample {b + 1}")
 
-    est = base["beta"]
-    se = np.nanstd(boot, axis=2, ddof=1)
-    stat = est / se
-    pval = (1 - norm.cdf(np.abs(stat))) * 2
+    for k in range(K):                       # R: Cook's distance, when a draw is missing
+        for j in range(q1):
+            beta_boot[j, k] = _cook_trim(beta_boot[j, k])
+        for j in range(q2):
+            alpha_boot[j, k] = _cook_trim(alpha_boot[j, k])
+
     lo, hi = (1 - conf_level) / 2, 1 - (1 - conf_level) / 2
-    if boot_ci_type == "perc":
-        lower = np.nanquantile(boot, lo, axis=2)
-        upper = np.nanquantile(boot, hi, axis=2)
-    else:
-        z = norm.ppf(hi)
-        lower, upper = est - z * se, est + z * se
-    return {"estimate": est, "se": se, "statistic": stat, "pvalue": pval,
-            "lower": lower, "upper": upper, "boot": boot}
+    z = norm.ppf(hi)
+
+    def _summary(draws, reference=False):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            est = np.nanmean(draws, axis=2)
+            se = np.nanstd(draws, axis=2, ddof=1)
+            stat = est / se
+        if reference:
+            stat[:, 0] = 0.0                  # R: alpha.out[,3,1] <- 0
+        pv = (1 - norm.cdf(np.abs(stat))) * 2
+        if boot_ci_type == "se":
+            lower, upper = est - z * se, est + z * se
+        else:
+            lower = np.nanquantile(draws, lo, axis=2)
+            upper = np.nanquantile(draws, hi, axis=2)
+        return {"estimate": est, "se": se, "statistic": stat, "pvalue": pv,
+                "lower": lower, "upper": upper}
+
+    out = _summary(beta_boot)
+    out["boot"] = beta_boot
+    out["alpha"] = _summary(alpha_boot, reference=True)
+    out["alpha_boot"] = alpha_boot
+    return out
 
 
 def _align_clusters(beta_ref, beta):

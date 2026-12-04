@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import cov_ls, gamma_solve, r_unit_columns, r_choose_columns, r_sample
+from ._core import cov_ls, gamma_solve, r_unit_columns, r_choose_columns, r_sample, _cook_trim, _bc_ci
 
 __all__ = ["cap_beta", "cap_reg", "cap_beta_boot", "diag_level"]
 
@@ -625,42 +625,81 @@ def cap_reg(Y, X, stop_crt="nD", nD=None, DfD_thred=5.0, OC=False,
 def cap_beta_boot(Y, X, gamma, cov_shrinkage=True, sims=1000,
                   boot_ci_type="perc", conf_level=0.95, boot_seed=100,
                   max_itr=1000, tol=1e-4, verbose=False):
-    """Bootstrap inference for the fixed effects ``beta`` (== R ``cap_beta_boot``).
+    """Bootstrap inference for the fixed effects ``beta`` and the random-effect
+    variances (== R ``cap_beta_boot``).
 
     The resamples are R's: draw ``b`` (1, ..., ``sims``) is
-    ``set.seed(boot_seed + b); sample(1:n, n, replace = TRUE)``.
+    ``set.seed(boot_seed + b); sample(1:n, n, replace = TRUE)``.  As R, a draw is
+    kept when its fit converged; when a draw is missing, outlying draws of beta are
+    removed by Cook's distance; the estimates and SEs are the means and SDs of the
+    draws; the CI (beta and sigma2) is ``boot_ci_type`` ``"perc"`` (R's default),
+    ``"boot.se"`` (estimate +- z SE) or ``"bca"`` (R's ``BC.CI``; percentile when
+    a draw is missing).  ``beta0_sigma2`` (random-intercept variance) and
+    ``beta1_Omega`` (diagonal of the random-slope covariance; R's off-diagonal
+    entries are 0) get estimate, SE, statistic and p-value; ``beta0_sigma2`` also
+    a CI.  Keys ``estimate`` ... ``upper`` and ``boot`` are those of beta.
     """
     from scipy.stats import norm
+    if boot_ci_type not in ("perc", "boot.se", "bca"):
+        raise ValueError("boot_ci_type must be 'perc', 'boot.se' or 'bca'")
     n = len(Y)
     gamma = np.asarray(gamma, dtype=float).ravel()
-    base = cap_beta(Y, X, gamma, cov_shrinkage=cov_shrinkage, max_itr=max_itr, tol=tol)
-    q = base["beta"].shape[0]
+    q = np.asarray(X[0]).shape[1]
     boot = np.full((q, sims), np.nan)
+    boot_s2 = np.full(sims, np.nan)
+    boot_om = np.full((q - 1, sims), np.nan)
     for b in range(sims):
         idx = r_sample(n, n, boot_seed + b + 1, replace=True)   # R: set.seed(boot.seed+b); sample(1:n, n, TRUE)
         Yt = [Y[i] for i in idx]
         Xt = [X[i] for i in idx]
         try:
             rt = cap_beta(Yt, Xt, gamma, cov_shrinkage=cov_shrinkage,
-                          max_itr=max_itr, tol=tol)
-            boot[:, b] = rt["beta"]
+                          max_itr=max_itr, tol=tol, score_return=False)
+            if rt["convergence"]:
+                boot[:, b] = rt["beta"]
+                boot_s2[b] = rt["beta0_sigma2"]
+                om = np.asarray(rt["beta1_Omega"], dtype=float)
+                boot_om[:, b] = np.diag(om) if om.ndim == 2 else om
         except Exception:
             pass
         if verbose:
             print(f"Bootstrap sample {b + 1}")
 
-    est = base["beta"]
-    se = np.nanstd(boot, axis=1, ddof=1)
-    stat = est / se
+    for j in range(q):                       # R: Cook's distance, when a draw is missing
+        boot[j] = _cook_trim(boot[j])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        est = np.nanmean(boot, axis=1)
+        se = np.nanstd(boot, axis=1, ddof=1)
+        stat = est / se
+        s2_est = np.nanmean(boot_s2)
+        s2_se = np.nanstd(boot_s2, ddof=1)
+        s2_stat = s2_est / s2_se
+        om_est = np.nanmean(boot_om, axis=1)
+        om_se = np.nanstd(boot_om, axis=1, ddof=1)
+        om_stat = om_est / om_se
     pval = (1 - norm.cdf(np.abs(stat))) * 2
+    s2_pv = (1 - norm.cdf(abs(s2_stat))) * 2
+    om_pv = (1 - norm.cdf(np.abs(om_stat))) * 2
+
+    ci_type = "perc" if (boot_ci_type == "bca" and np.isnan(boot).any()) else boot_ci_type
     lo, hi = (1 - conf_level) / 2, 1 - (1 - conf_level) / 2
-    if boot_ci_type == "boot.se":
-        z = norm.ppf(hi)
-        ci = np.column_stack([est - z * se, est + z * se])
-    else:                       # percentile
+    if ci_type == "bca":
+        ci = np.array([_bc_ci(boot[j], sims, conf_level) for j in range(q)])
+        s2_ci = _bc_ci(boot_s2, sims, conf_level)
+    elif ci_type == "perc":
         ci = np.column_stack([np.nanquantile(boot, lo, axis=1),
                               np.nanquantile(boot, hi, axis=1)])
+        s2_ci = tuple(np.nanquantile(boot_s2, [lo, hi]))
+    else:                                    # boot.se
+        z = norm.ppf(hi)
+        ci = np.column_stack([est - z * se, est + z * se])
+        s2_ci = (s2_est - z * s2_se, s2_est + z * s2_se)
     return {
         "estimate": est, "se": se, "statistic": stat, "pvalue": pval,
         "lower": ci[:, 0], "upper": ci[:, 1], "boot": boot,
+        "beta0_sigma2": {"estimate": s2_est, "se": s2_se, "statistic": s2_stat,
+                         "pvalue": s2_pv, "lower": s2_ci[0], "upper": s2_ci[1]},
+        "beta1_Omega": {"estimate": om_est, "se": om_se, "statistic": om_stat,
+                        "pvalue": om_pv},
+        "boot_sigma2": boot_s2, "boot_Omega": boot_om,
     }
