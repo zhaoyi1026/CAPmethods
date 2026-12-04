@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import cov_ls, gamma_solve
+from ._core import cov_ls, gamma_solve, r_unit_columns, r_choose_columns
 
 __all__ = ["cap_beta", "cap_reg", "cap_beta_boot", "diag_level"]
 
@@ -420,11 +420,10 @@ def _cap_d1(Y, X, gamma0, cov_shrinkage, max_itr, tol):
 
 
 def _gamma0_mat(p, ninitial, seed):
-    rng = np.random.RandomState(seed)
-    M = rng.normal(size=(p, p + 1 + 5))
-    M = M / np.sqrt((M ** 2).sum(axis=0, keepdims=True))
-    cols = np.sort(rng.choice(M.shape[1], size=min(ninitial, M.shape[1]), replace=False))
-    return M[:, cols]
+    """R's initial values of gamma (``cap_D1_opt``): ``set.seed(seed)``, ``p x (p+6)``
+    random unit vectors, then ``set.seed(seed); sort(sample(1:(p+6), ninitial))``."""
+    M = r_unit_columns(p, p + 1 + 5, seed)
+    return r_choose_columns(M, min(ninitial, M.shape[1]), seed)
 
 
 def _cap_d1_opt(Y, X, cov_shrinkage, max_itr, tol, ninitial, seed):
@@ -537,9 +536,10 @@ def cap_reg(Y, X, stop_crt="nD", nD=None, DfD_thred=5.0, OC=False,
             seed=500, verbose=False):
     """Longitudinal gamma-invariant CAP regression (== R ``capReg``).
 
-    Note: the multi-start initial gamma matrix is drawn with numpy's RNG, so the
-    specific starts differ from R's; the recovered optimum (direction + effects)
-    matches because the objective minimum is start-robust.
+    The initial values of gamma are R's: ``p + 6`` random unit vectors drawn after
+    ``set.seed(seed)`` (default 500, as R), of which ``ninitial`` (default
+    ``min(p + 6, 10)``) are chosen by ``set.seed(seed); sample()`` — the same starts
+    as R's ``capReg``.
     """
     n = len(Y)
     p = Y[0][0].shape[1]

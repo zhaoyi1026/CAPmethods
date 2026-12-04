@@ -11,16 +11,19 @@ from scipy.linalg import eigh
 
 __all__ = [
     "as_matrix_list", "cov_ls", "sigma_cube", "scores", "accum",
-    "gamma_solve", "diag_level", "r_runif", "r_rnorm",
+    "gamma_solve", "diag_level", "r_runif", "r_rnorm", "r_sample",
+    "r_unit_columns", "r_choose_columns",
 ]
 
 
 # ------------------------------------------------- R's random numbers -----------
-# The R methods draw their default initial value of beta as
-# ``set.seed(100); c(0, rnorm(q - 1, 1, 1))``.  To use the same start, these
-# reproduce R's default generators (Mersenne-Twister with R's set.seed()
-# scrambling, and "Inversion" normals).  They use their own generator state, so
-# numpy's random numbers are not changed.
+# The R methods draw their default initial values with R's random numbers: beta
+# as ``set.seed(100); c(0, rnorm(q - 1, 1, 1))``, the directions as
+# ``set.seed(seed); matrix(rnorm(...), nrow = p)`` and a ``sample()`` of its
+# columns.  To use the same starts, these reproduce R's default generators
+# (Mersenne-Twister with R's set.seed() scrambling, "Inversion" normals and
+# "Rejection" sampling).  They use their own generator state, so numpy's random
+# numbers are not changed.
 def _r_mt_words(seed, nwords):
     """32-bit Mersenne-Twister outputs after R's ``set.seed(seed)``."""
     x = int(seed) & 0xFFFFFFFF
@@ -57,6 +60,74 @@ def r_rnorm(n, seed, mean=0.0, sd=1.0):
     big = 134217728.0                          # R's BIG = 2^27 (Inversion)
     v = (np.floor(big * u[:, 0]) + u[:, 1]) / big
     return mean + sd * ndtri(v)
+
+
+class _RUnifStream:
+    """R's ``unif_rand()`` after ``set.seed(seed)``, one value at a time."""
+
+    def __init__(self, seed):
+        self.seed = seed
+        self.buf = r_runif(256, seed)
+        self.i = 0
+
+    def __call__(self):
+        if self.i >= len(self.buf):            # same stream, longer prefix
+            self.buf = r_runif(2 * len(self.buf), self.seed)
+        u = self.buf[self.i]
+        self.i += 1
+        return u
+
+
+def _r_unif_index(dn, unif):
+    """R's ``R_unif_index(dn)`` ("Rejection" sampling, R >= 3.6): an integer in
+    ``0 .. dn-1`` from 16-bit pieces of ``unif_rand()``."""
+    if dn <= 0:
+        return 0
+    bits = int(np.ceil(np.log2(dn)))
+    while True:
+        v = 0
+        for _ in range(0, bits + 1, 16):       # for (n = 0; n <= bits; n += 16)
+            v = 65536 * v + int(np.floor(unif() * 65536))
+        dv = v & ((1 << bits) - 1)
+        if dv < dn:
+            return dv
+
+
+def r_sample(n, size, seed, replace=False):
+    """R's ``set.seed(seed); sample.int(n, size, replace)`` as 0-based indices.
+
+    The default ``sample.kind = "Rejection"`` of R >= 3.6; ``sample(1:n, size)``
+    gives the same indices (plus one).  Identical to R.
+    """
+    n, size = int(n), int(size)
+    unif = _RUnifStream(seed)
+    if replace or size < 2:
+        return np.array([_r_unif_index(n, unif) for _ in range(size)], dtype=int)
+    if size > n:
+        raise ValueError("cannot take a sample larger than the population")
+    x = list(range(n))
+    out = np.empty(size, dtype=int)
+    for i in range(size):                      # partial Fisher-Yates, as R
+        j = _r_unif_index(n, unif)
+        out[i] = x[j]
+        n -= 1
+        x[j] = x[n]
+    return out
+
+
+def r_unit_columns(p, ncol, seed):
+    """R's random initial directions: ``set.seed(seed);
+    G <- matrix(rnorm(ncol * p), nrow = p)``, each column scaled to length one.
+
+    The same numbers as in R (to about 1e-16, as :func:`r_rnorm`)."""
+    G = r_rnorm(int(ncol) * int(p), seed).reshape(int(ncol), int(p)).T   # by column, as R
+    return G / np.sqrt((G ** 2).sum(axis=0, keepdims=True))
+
+
+def r_choose_columns(G, ninitial, seed):
+    """R's ``set.seed(seed); G[, sort(sample(1:ncol(G), ninitial))]``."""
+    G = np.asarray(G, dtype=float)
+    return G[:, np.sort(r_sample(G.shape[1], ninitial, seed))]
 
 
 def as_matrix_list(Y):

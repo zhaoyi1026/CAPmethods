@@ -56,7 +56,9 @@ capcov.obj_func(Y, X, fit["gamma"][:, 0], fit["beta"][:, 0], cov_shrinkage=False
 ```
 
 Initial values. Each direction is searched from several initial values of γ
-(`gamma0_mat`, a `p × k` array; default: random, at most `ninitial = 10`), each
+(`gamma0_mat`, a `p × k` array; default: R's random initial values, at most
+`ninitial = 10`, drawn with R's random numbers after `set.seed(seed)`, so the
+same starts as R's `capReg`), each
 run from every initial value of β (`beta0`, a vector of length q or a `q × m`
 array; default: two, `0` and `capcov.cap_beta0_v5(q)` — R's
 `set.seed(100); c(0, rnorm(q − 1, 1, 1))`, the same numbers as in R). The

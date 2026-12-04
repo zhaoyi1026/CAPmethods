@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import gamma_solve
+from ._core import gamma_solve, r_unit_columns, r_choose_columns
 
 __all__ = ["cap_med", "cap_med_coef", "cap_med_d1"]
 
@@ -177,11 +177,11 @@ def cap_med_d1(X, M, Y, H=None, theta0=None, max_itr=1000, tol=1e-4,
 
 
 def _theta0_mat(p, ninitial, seed):
-    rng = np.random.RandomState(seed)
-    Tm = rng.normal(size=(p, p + 1 + 5))
-    Tm = Tm / np.sqrt((Tm ** 2).sum(axis=0, keepdims=True))
-    cols = np.sort(rng.choice(Tm.shape[1], size=min(ninitial, Tm.shape[1]), replace=False))
-    return Tm[:, cols]
+    """R's initial values of theta (``CAPMediation_D1_opt``): ``set.seed(seed)``,
+    ``p x (max(p, ninitial)+6)`` random unit vectors, then ``set.seed(seed);
+    sort(sample(1:ncol, ninitial))`` — the same starts as R."""
+    Tm = r_unit_columns(p, max(p, ninitial) + 1 + 5, seed)
+    return r_choose_columns(Tm, ninitial, seed)
 
 
 def _cap_med_d1_opt(X, M, Y, M_cov, nT, H, max_itr, tol, ninitial, seed, blup_shrink):
@@ -241,6 +241,11 @@ def cap_med(X, M, Y, H=None, stop_crt="nD", nD=None, DfD_thred=2.0, Y_remove=Tru
 
     Returns ``theta`` (p x k), ``alpha`` (path a), ``beta`` (path b), ``gamma``
     (direct effect), and ``IE`` (indirect effect) per direction.
+
+    The initial values of theta are R's: ``max(p, ninitial) + 6`` random unit
+    vectors drawn after ``set.seed(seed)`` (default 100, as R), of which
+    ``ninitial`` (default ``min(p, 10)``) are chosen by ``set.seed(seed);
+    sample()`` — the same starts as R's ``CAPMediation``.
     """
     X = np.asarray(X, dtype=float)
     Y = np.asarray(Y, dtype=float).ravel()

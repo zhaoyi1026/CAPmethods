@@ -28,7 +28,7 @@ from __future__ import annotations
 import numpy as np
 
 from ._core import (as_matrix_list, sigma_cube, scores, accum, gamma_solve,
-                    diag_level, r_rnorm)
+                    diag_level, r_rnorm, r_unit_columns, r_choose_columns)
 
 __all__ = ["cap_reg", "cap_beta", "cap_beta_boot", "obj_func", "cap_beta0_v5"]
 
@@ -222,11 +222,10 @@ def _cap_d1(Sigma, Tvec, X, H, gamma0, cov_shrinkage, beta0, max_itr=1000, tol=1
     return gamma
 
 
-def _default_gamma0_mat(p, seed=500, ncol=None):
-    rng = np.random.RandomState(seed)
-    G = rng.normal(size=((p + 1 + 5), p)).T          # p x (p+6)
-    G = G / np.sqrt((G ** 2).sum(axis=0, keepdims=True))
-    return G
+def _default_gamma0_mat(p, seed=500):
+    """R's default initial values of gamma: ``set.seed(seed)``, ``p x (p+6)``
+    standard normals, each column scaled to length one (the same numbers as R)."""
+    return r_unit_columns(p, p + 1 + 5, seed)
 
 
 def _sign_unit(g):
@@ -253,9 +252,7 @@ def _cap_d1_opt(Y, X, cov_shrinkage, ninitial=None, seed=500, max_itr=1000, tol=
     if G.ndim == 1:
         G = G[:, None]
     k = min(G.shape[1], 10) if ninitial is None else min(int(ninitial), G.shape[1])   # R: min(ncol, 10)
-    if k < G.shape[1]:
-        rng = np.random.RandomState(seed)
-        G = G[:, np.sort(rng.choice(G.shape[1], size=k, replace=False))]
+    G = r_choose_columns(G, k, seed)     # R: set.seed(seed); sort(sample(1:ncol, k))
     # every initial value of gamma from every initial value of beta
     B0 = _beta0_mat(X.shape[1], beta0)
     cands, objs = [], []
@@ -340,7 +337,11 @@ def cap_reg(Y, X, stop_crt="nD", nD=None, DfD_thred=5.0, cov_shrinkage=False,
     beta0 : initial value(s) of beta: a vector of length q, or a ``q x m`` array
             (one per column); ``None`` = two, ``0`` and :func:`cap_beta0_v5`.
             ``rep(0, q)`` alone was the start of capcov 0.1.0.
-    gamma0_mat : ``p x k`` initial values of gamma (default: random, numpy).
+    gamma0_mat : ``p x k`` initial values of gamma.  Default: R's, ``p + 6``
+                 random unit vectors drawn after ``set.seed(seed)``, of which
+                 ``ninitial`` are chosen by ``set.seed(seed); sample()`` — the same
+                 starts as R's ``capReg``.
+    seed : seed of R's random numbers for the initial values (default 500, as R).
 
     Returns a dict with ``gamma`` (p x nD), ``beta`` (q x nD), ``score``,
     ``orthogonality``, ``DfD`` (avg, sub), ``nD``, and (if shrinkage) ``shrinkage``.

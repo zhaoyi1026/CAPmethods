@@ -29,6 +29,28 @@ CAP-mediation are approximate ports (they substitute a self-contained solver for
 an R package: `brglm2::brmultinom` and `nlme::lme` respectively) verified to agree
 with R / recover the truth on the identifiable quantities.
 
+## Changes after 0.2.0
+
+- **The default initial values are R's.** The random initial values of the
+  direction search are drawn with R's random numbers, so a fit with the default
+  arguments starts from the same values as the R package: HDCAP / CAP and LCAP
+  (`p + 6` random unit vectors after `set.seed(seed)`, default 500, of which
+  `ninitial` are chosen by `set.seed(seed); sample()`), CAP-mediation
+  (`max(p, ninitial) + 6` vectors, default seed 100) and CAP-clustering (the
+  eigenvectors chosen by `set.seed(seed); sample()`, and the first EM start, R's
+  `set.seed(100)` normals; the further EM restarts, which R does not have, are
+  as in 0.2.0). CAP-CoC starts from eigenvectors, as R, and is unchanged. New in
+  `capcov._core`: `r_sample` (R's `sample()`, identical to R), `r_unit_columns`
+  and `r_choose_columns`; they neither use nor change numpy's random numbers.
+  0.2.0 drew these starts with numpy, so its default fits could start, and end,
+  elsewhere than R's.
+- On R's example data with the default arguments (R 4.6.1, CAPmethods 0.2.0):
+  HDCAP with shrinkage, two directions, identical to R (β within 2e-13; 0.2.0:
+  3e-5); CAP without shrinkage, direction 1 identical and direction 2 as before
+  (see Verification); LCAP without shrinkage identical (β within 1e-15; 0.2.0:
+  6e-5); LCAP with shrinkage selects R's initial value, γ cosine 0.978 with R's
+  (0.2.0: another direction, cosine 0.53; see Verification).
+
 ## What's new in 0.2.0
 
 capcov 0.2.0 follows the R package CAPmethods 0.2.0 (HDCAP V9, CAP-CoC V4):
@@ -202,7 +224,8 @@ cf["class"], cf["logLik"]
 `tests/` has the R-free regression tests. The R cross-checks (2026-11-23, R 4.6.1)
 ran against the installed R package CAPmethods 0.2.0 on identical data, with the
 same initial values of γ (`gamma0_mat`, `ninitial` = its number of columns) and
-the default initial values of β.
+the default initial values of β. After 0.2.0 the default initial values of γ
+are R's as well (see "Changes after 0.2.0").
 
 HDCAP / CAP vs R `capReg`:
 
@@ -250,8 +273,11 @@ LCAP validated against R `capReg` on identical simulated data:
   recomputes the constant-shrinkage covariance each iteration, a slightly
   different path that converges to the same direction).
 - **`capReg`** (`nD=1`): recovered γ cosine = 0.99998 vs R's direction 1.
-  (Multi-start γ₀ uses numpy's RNG, so individual starts differ from R's, but the
-  start-robust objective minimum agrees.)
+  (0.1.0 and 0.2.0 drew the initial values with numpy. After 0.2.0 they are R's:
+  on the package example, `nD = 1`, without shrinkage the fit is identical to
+  R's (β within 1e-15); with shrinkage the same initial value is selected and γ
+  has cosine 0.978 with R's — from the same initial value the shrinkage path
+  reaches a direction with cosine 0.93–0.997 with R's on these data.)
 
 CAP-clustering validated against R `capPCL`:
 
@@ -295,7 +321,7 @@ pip install -e ".[test]" && pytest -q
 capcov/
   _core.py      # shared: cov_ls shrinkage, sigma_cube, scores, accum,
                 #         gamma_solve (generalized eigenproblem), diag_level (DfD),
-                #         r_runif / r_rnorm (R's random numbers)
+                #         r_runif / r_rnorm / r_sample (R's random numbers)
   hdcap.py      # HDCAP/CAP: cap_reg, cap_beta, cap_beta_boot, obj_func, cap_beta0_v5  [done]
   coc.py        # CAP-CoC: coc_reg, coc_coef, coc_coef_asmp, coc_coef_boot, coc_beta0_v3  [done]
   lcap.py       # LCAP: cap_reg, cap_beta, cap_beta_boot, diag_level  [done]

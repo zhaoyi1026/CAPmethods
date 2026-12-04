@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._core import gamma_solve
+from ._core import gamma_solve, r_rnorm, r_choose_columns
 
 __all__ = ["cap_pcl", "cap_pcl_coef", "cap_pcl_coef_boot", "diag_level"]
 
@@ -151,20 +151,24 @@ def cap_pcl_coef(Y, X, W, gamma, ncluster=2, max_itr=1000, tol=1e-4, seed=100,
     The EM has local optima; ``nstart`` random restarts are run and the fit with
     the highest log-likelihood is returned (R's ``capPCL_coef`` uses a single
     ``set.seed(100)`` start, so it can land in a worse local optimum — the global
-    optimum recovers the truth, see README).
+    optimum recovers the truth, see README).  The first start is R's: beta, then
+    alpha, standard normals drawn after ``set.seed(seed)`` and filled by column
+    (R's start with the default ``seed = 100``; ``nstart = 1`` runs it only).  The
+    further restarts, which R does not have, draw with numpy's
+    ``RandomState(seed + st)``, as capcov 0.2.0.
     """
     best = None
     best_ll = -np.inf
     for st in range(nstart):
         cf = _cap_pcl_coef_once(Y, X, W, gamma, ncluster, max_itr, tol,
-                                seed + st, score_return)
+                                seed, st, score_return)
         if cf["logLik"] > best_ll:
             best_ll = cf["logLik"]
             best = cf
     return best
 
 
-def _cap_pcl_coef_once(Y, X, W, gamma, ncluster, max_itr, tol, seed, score_return):
+def _cap_pcl_coef_once(Y, X, W, gamma, ncluster, max_itr, tol, seed, st, score_return):
     X = np.asarray(X, dtype=float)
     W = np.asarray(W, dtype=float)
     n, q1 = X.shape
@@ -174,9 +178,16 @@ def _cap_pcl_coef_once(Y, X, W, gamma, ncluster, max_itr, tol, seed, score_retur
     S, Tvec = _smat(Y)
     score = _score(S, gamma)
     # projected data Z_i (length T_i): sum Z^2 = T_i * score_i
-    rng = np.random.RandomState(seed)
-    beta0 = rng.normal(size=(q1, K))
-    alpha0 = rng.normal(size=(q2, K))
+    if st == 0:
+        # R's start: set.seed(seed); matrix(rnorm(q1*K), q1, K), then matrix(rnorm(q2*K), q2, K)
+        z = r_rnorm(q1 * K + q2 * K, seed)
+        beta0 = z[: q1 * K].reshape(K, q1).T
+        alpha0 = z[q1 * K:].reshape(K, q2).T
+    else:
+        # further restarts (not in R): numpy, as capcov 0.2.0
+        rng = np.random.RandomState(seed + st)
+        beta0 = rng.normal(size=(q1, K))
+        alpha0 = rng.normal(size=(q2, K))
     alpha0[:, 0] = 0.0
 
     eta = np.full((n, K), 1.0 / K)
@@ -272,17 +283,19 @@ def _cap_pcl_d1(Y, X, W, gamma0, H, ncluster, max_itr, tol, seed):
 def _cap_pcl_d1_opt(Y, X, W, H, ncluster, max_itr, tol, ninitial, seed):
     p = np.asarray(Y[0]).shape[1]
     S, Tvec = _smat(Y)
+    Savg = _accum(S, Tvec) / Tvec.sum()
     if H is None:
-        H = _accum(S, Tvec) / Tvec.sum()
-    if ninitial is None:
-        ninitial = min(p, 10)
-    w, V = np.linalg.eigh(H)
-    V = V[:, ::-1]                       # descending, eigenvector starts
+        H = Savg
+    ninitial = min(p, 10) if ninitial is None else min(int(ninitial), p)
+    # R's starts: eigenvectors of the average covariance of these data (descending),
+    # of which set.seed(seed); sort(sample(1:p, ninitial))
+    w, V = np.linalg.eigh(Savg)
+    G0 = r_choose_columns(V[:, ::-1], ninitial, seed)
     best = None
     best_ll = -np.inf
-    for kk in range(min(ninitial, p)):
+    for kk in range(G0.shape[1]):
         try:
-            rk = _cap_pcl_d1(Y, X, W, V[:, kk], H, ncluster, max_itr, tol, seed)
+            rk = _cap_pcl_d1(Y, X, W, G0[:, kk], H, ncluster, max_itr, tol, seed)
         except Exception:
             continue
         if rk["logLik"] > best_ll:
@@ -344,7 +357,13 @@ def diag_level(Y, Gamma):
 # --------------------------------------------------------------------------- #
 def cap_pcl(Y, X, W, ncluster=2, stop_crt="nD", nD=None, DfD_thred=2.0, H=None,
             max_itr=1000, tol=1e-4, ninitial=None, seed=100, verbose=False):
-    """Covariance-matrix clustering with a shared projection (== R ``capPCL``)."""
+    """Covariance-matrix clustering with a shared projection (== R ``capPCL``).
+
+    The initial values are R's (default ``seed = 100``, as R): for gamma, ``ninitial``
+    (default ``min(p, 10)``) eigenvectors of the average covariance chosen by
+    ``set.seed(seed); sample()``; for the EM, first R's ``set.seed(100)`` draws, then
+    random restarts that R does not have (see :func:`cap_pcl_coef`).
+    """
     X = np.asarray(X, dtype=float)
     W = np.asarray(W, dtype=float)
     p = np.asarray(Y[0]).shape[1]
