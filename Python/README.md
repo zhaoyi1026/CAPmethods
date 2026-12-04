@@ -7,6 +7,8 @@ covariance-matrix regression methods from their R reference implementations.
 > HDCAP with shrinkage off: `capcov.cap_reg(Y, X, cov_shrinkage=False)`. HDCAP
 > with `cov_shrinkage=True` adds linear (Ledoit–Wolf) covariance shrinkage.
 
+![Map of the capcov methods: cross-sectional covariance regression (classical CAP via capcov.cap_reg() with cov_shrinkage=False, HDCAP via capcov.cap_reg() with cov_shrinkage=True, CAP-HDcov via capcov.hdcov.run_hcap_pipeline(), planned), longitudinal and multilevel regression (LCAP via capcov.lcap.cap_reg(), MCAP via capcov.mcap.mcap_reg(), planned), covariance predictors and mediators (CAP-CoC via capcov.coc_reg(), CAP-mediation via capcov.cap_med()), and covariance clustering (CAP-clustering via capcov.clustering.cap_pcl())](figures/capcov-methods-map.png)
+
 ## Status
 
 | Module | Method | Status |
