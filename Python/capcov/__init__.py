@@ -41,4 +41,4 @@ __all__ = [
     "lcap", "clustering", "mediation", "examples",
     "REFERENCES", "references", "_core",
 ]
-__version__ = "0.2.0"
+__version__ = "0.2.1"

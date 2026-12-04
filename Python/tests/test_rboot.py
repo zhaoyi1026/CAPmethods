@@ -1,4 +1,4 @@
-"""The bootstrap summaries are R's (R 4.6.1, CAPmethods 0.2.0 reference values).
+"""The bootstrap summaries are R's (R 4.6.1; reference values of CAPmethods 0.2.0, BCa 0.2.1).
 
 * draws whose fit did not converge are missing; when a draw is missing, outlying
   draws are removed by Cook's distance in ``lm(x ~ 1)`` (threshold ``4/(m-4)``),

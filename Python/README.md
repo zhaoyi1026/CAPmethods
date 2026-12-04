@@ -29,7 +29,9 @@ CAP-mediation are approximate ports (they substitute a self-contained solver for
 an R package: `brglm2::brmultinom` and `nlme::lme` respectively) verified to agree
 with R / recover the truth on the identifiable quantities.
 
-## Changes after 0.2.0
+## What's new in 0.2.1
+
+capcov 0.2.1 follows the R package CAPmethods 0.2.1 (HDCAP V10, LCAP V8):
 
 - **The default initial values are R's.** The random initial values of the
   direction search are drawn with R's random numbers, so a fit with the default
@@ -279,8 +281,8 @@ cf["class"], cf["logLik"]
 `tests/` has the R-free regression tests. The R cross-checks (2026-11-23, R 4.6.1)
 ran against the installed R package CAPmethods 0.2.0 on identical data, with the
 same initial values of γ (`gamma0_mat`, `ninitial` = its number of columns) and
-the default initial values of β. After 0.2.0 the default initial values of γ
-are R's as well (see "Changes after 0.2.0").
+the default initial values of β. Since 0.2.1 the default initial values of γ
+are R's as well (see "What's new in 0.2.1").
 
 HDCAP / CAP vs R `capReg`:
 
@@ -324,11 +326,11 @@ LCAP validated against R `capReg` on identical simulated data:
 - **`cap_beta`** (random-effects fit at a fixed gamma), both no-shrinkage and
   shrinkage: β, σ², Ω all **bit-identical** (max|Δ| ≈ 1e-16).
 - **`cap_D1`** (one direction at a fixed γ₀), no shrinkage: γ cosine = 1.000,
-  β bit-identical; shrinkage: identical after 0.2.0 (γ, β within 1e-15; up
+  β bit-identical; shrinkage: identical since 0.2.1 (γ, β within 1e-15; up
   to 0.2.0 the shrinkage weights of the initial γ were kept, γ cosine
   0.93–0.9996 with R's).
 - **`capReg`** (`nD=1`): recovered γ cosine = 0.99998 vs R's direction 1.
-  (0.1.0 and 0.2.0 drew the initial values with numpy. After 0.2.0 they are R's:
+  (0.1.0 and 0.2.0 drew the initial values with numpy. Since 0.2.1 they are R's:
   on the package example with the default arguments the fit is identical to
   R's: `nD = 1` without shrinkage β within 1e-15, with shrinkage 2e-14;
   `nD = 2` with shrinkage γ within 6e-13, β within 3e-14.)

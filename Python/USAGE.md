@@ -7,8 +7,8 @@ verification notes see [`README.md`](README.md) in this folder.
 
 Implemented methods (all verified against the R reference): **HDCAP/CAP**,
 **CAP-CoC**, **LCAP**, **CAP-mediation**, **CAP-clustering**. (`mcap` and `hdcov`
-import but raise `NotImplementedError` until ported.) capcov 0.2.0 follows the R
-package CAPmethods 0.2.0; what changed is listed in [`README.md`](README.md).
+import but raise `NotImplementedError` until ported.) capcov 0.2.1 follows the R
+package CAPmethods 0.2.1; what changed is listed in [`README.md`](README.md).
 
 In every method, a first direction that cannot be estimated raises a
 `RuntimeError`; a later direction that cannot be estimated ends the search (the

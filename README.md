@@ -112,10 +112,11 @@ See **[app/README.md](app/README.md)** for full install and launch instructions.
 A companion Python package, **`capcov`** (in [`Python/`](Python/)), ports the CAP
 family to Python (numpy/scipy). Implemented and verified against this R package:
 HDCAP/CAP, CAP-CoC, LCAP, CAP-mediation, CAP-clustering (MCAP and CAP-HDcov are
-planned). `capcov` 0.2.0 follows CAPmethods 0.2.0: the objective that compares
-initial values and the several initial values of β of HDCAP and CAP-CoC (the
-default ones are R's numbers), and the handling of directions that cannot be
-estimated. Install from the cloned repository:
+planned). `capcov` 0.2.1 follows CAPmethods 0.2.1: the objective that compares
+initial values and the several initial values of β of HDCAP and CAP-CoC, R's
+default initial values and bootstrap resamples (the same random numbers as R),
+R's bootstrap summaries and BCa interval, and the handling of directions that
+cannot be estimated. Install from the cloned repository:
 
 ```bash
 git clone https://github.com/zhaoyi1026/CAPmethods.git
